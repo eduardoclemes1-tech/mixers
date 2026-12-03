@@ -314,6 +314,7 @@
                             <CheckBox x:Name="OnlyActiveCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Mostrar só apps tocando agora" Margin="0,0,0,9" Click="OnlyActiveCheck_Click"/>
                             <CheckBox x:Name="RememberVolCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Lembrar volume por aplicativo" Margin="0,0,0,9" Click="RememberVolCheck_Click"/>
                             <CheckBox x:Name="AutoDuckCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Modo Call (baixar música em chamada)" Margin="0,0,0,9" Click="AutoDuckCheck_Click"/>
+                            <CheckBox x:Name="SyncZefirCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Sincronizar com Zefir (baixar mídia ao jogar)" ToolTip="Opcional: quando o Zefir ativar o Modo Game, reduz navegadores/Spotify e restaura ao sair. O Mixers continua 100% independente." Margin="0,0,0,9" Click="SyncZefirCheck_Click"/>
                             <CheckBox x:Name="AutostartCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Iniciar com o Windows" Margin="0,0,0,9" Click="AutostartCheck_Click"/>
                             <CheckBox x:Name="PinCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Fixar painel na tela" Margin="0,0,0,14" Click="PinCheck_Click"/>
 

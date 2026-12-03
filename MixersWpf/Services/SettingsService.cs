@@ -16,6 +16,7 @@ public class UserSettings
     public bool MicsExpanded { get; set; } = true;
     public bool ShowMediaControls { get; set; } = true;
     public bool AutoDuckOnCall { get; set; } = false;
+    public bool SyncWithZefir { get; set; } = true;
     public bool RememberAppVolumes { get; set; } = true;
     public bool OnlyActiveApps { get; set; } = false;
     public bool ShowAllOpenApps { get; set; } = true;

@@ -45,6 +45,7 @@ public partial class MainWindow : Window
     private readonly AudioService _audio = new();
     private readonly SettingsService _settings = new();
     private readonly HotkeyService _hotkey = new();
+    private readonly ZefirBridgeService _zefirBridge = new();
     private readonly TrayService _tray;
     private readonly WindowEventWatcher _windowWatcher;
     private readonly OsdWindow _osd = new();
@@ -63,6 +64,9 @@ public partial class MainWindow : Window
     private readonly Dictionary<string, (float Volume, bool Muted)> _activeAppOverrides = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, DateTime> _lastAppActiveUtc = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, float> _duckedOriginalVolumes = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, float> _zefirDuckedOriginalVolumes = new(StringComparer.OrdinalIgnoreCase);
+    private bool _zefirGameModeActive;
+    private int _zefirSenderPid;
     private DateTime _lastCallSoundUtc = DateTime.MinValue;
     private bool _pendingDevicesRebuild;
     private bool _isMediaPlaying;
@@ -124,6 +128,7 @@ public partial class MainWindow : Window
         RememberVolCheck.IsChecked = _settings.Settings.RememberAppVolumes;
         SyncSavedStatesToAudioService();
         AutoDuckCheck.IsChecked = _settings.Settings.AutoDuckOnCall;
+        SyncZefirCheck.IsChecked = _settings.Settings.SyncWithZefir;
         AutostartCheck.IsChecked = WindowsThemeService.IsAutostartEnabled();
         PinCheck.IsChecked = false;
         MediaBar.Visibility = _settings.Settings.ShowMediaControls ? Visibility.Visible : Visibility.Collapsed;
@@ -223,6 +228,15 @@ public partial class MainWindow : Window
 
         UpdateMicsVisibilityVisual();
         RefreshAudioState(forceRebuild: true);
+
+        // Ponte opcional Zefir ↔ Mixers (0% CPU se Zefir não estiver instalado)
+        _zefirBridge.StateChanged += state => Dispatcher.BeginInvoke(() => HandleZefirBridgeState(state));
+        _zefirBridge.Start();
+        var initialZefir = ZefirBridgeService.ReadCurrentState();
+        if (initialZefir != null && initialZefir.GameModeActive)
+        {
+            HandleZefirBridgeState(initialZefir);
+        }
 
         if (startMinimized)
         {
@@ -695,10 +709,67 @@ public partial class MainWindow : Window
             {
                 RestoreDuckedVolumes();
             }
+
+            // Segurança: se o Zefir foi fechado inesperadamente durante Modo Game, restaura volumes
+            if (_zefirGameModeActive && _zefirSenderPid > 0 && !ZefirBridgeService.IsProcessAlive(_zefirSenderPid))
+            {
+                RestoreZefirDuckedVolumes();
+            }
         }
         catch
         {
         }
+    }
+
+    private void HandleZefirBridgeState(ZefirBridgeService.BridgeState state)
+    {
+        if (!_settings.Settings.SyncWithZefir)
+        {
+            if (_zefirDuckedOriginalVolumes.Count > 0) RestoreZefirDuckedVolumes();
+            return;
+        }
+
+        if (state.GameModeActive)
+        {
+            _zefirGameModeActive = true;
+            _zefirSenderPid = state.SenderPid;
+            float targetVol = Math.Clamp(state.DuckBackgroundPercent / 100f, 0f, 1f);
+            string activeGameId = (state.ActiveGameProcess ?? "").ToLowerInvariant();
+
+            var sessions = _audio.RefreshAppSessions();
+            foreach (var s in sessions)
+            {
+                if (s.IsSystemSounds || s.Muted) continue;
+                if (!string.IsNullOrEmpty(activeGameId) && s.AppId.Equals(activeGameId, StringComparison.OrdinalIgnoreCase)) continue;
+                if (CallApps.Contains(s.AppId)) continue;
+                if (!MediaApps.Contains(s.AppId)) continue;
+
+                if (!_zefirDuckedOriginalVolumes.ContainsKey(s.AppId) && s.Volume > targetVol + 0.02f)
+                {
+                    _zefirDuckedOriginalVolumes[s.AppId] = s.Volume;
+                    _audio.SetAppVolume(s.AppId, targetVol);
+                }
+            }
+            if (_isVisible) RefreshAudioState(forceRebuild: false);
+        }
+        else
+        {
+            RestoreZefirDuckedVolumes();
+        }
+    }
+
+    private void RestoreZefirDuckedVolumes()
+    {
+        _zefirGameModeActive = false;
+        _zefirSenderPid = 0;
+        if (_zefirDuckedOriginalVolumes.Count == 0) return;
+
+        foreach (var (appId, origVol) in _zefirDuckedOriginalVolumes)
+        {
+            _audio.SetAppVolume(appId, origVol);
+        }
+        _zefirDuckedOriginalVolumes.Clear();
+        if (_isVisible) RefreshAudioState(forceRebuild: false);
     }
 
     private void RestoreDuckedVolumes()
@@ -1543,6 +1614,16 @@ public partial class MainWindow : Window
         StatusText.Text = _settings.Settings.AutoDuckOnCall ? "Modo Call ativado." : "Modo Call desativado.";
     }
 
+    private void SyncZefirCheck_Click(object sender, RoutedEventArgs e)
+    {
+        _settings.Settings.SyncWithZefir = SyncZefirCheck.IsChecked == true;
+        if (!_settings.Settings.SyncWithZefir) RestoreZefirDuckedVolumes();
+        _settings.SaveSettings();
+        StatusText.Text = _settings.Settings.SyncWithZefir
+            ? "Sincronização com Zefir ativada (opcional)."
+            : "Sincronização com Zefir desativada.";
+    }
+
     private void AutostartCheck_Click(object sender, RoutedEventArgs e)
     {
         bool desired = AutostartCheck.IsChecked == true;
@@ -1831,6 +1912,9 @@ public partial class MainWindow : Window
         _bgMonitorTimer.Stop();
         _sessionTimer.Stop();
         _meterTimer.Stop();
+        RestoreDuckedVolumes();
+        RestoreZefirDuckedVolumes();
+        _zefirBridge.Dispose();
         _hotkey.Dispose();
         _tray.Dispose();
         _audio.Dispose();
