@@ -55,6 +55,7 @@ public sealed class TrayService : IDisposable
     private System.Drawing.Point _lastHoverPt;
     private readonly LowLevelMouseProc _mouseProc;
     private IntPtr _mouseHook = IntPtr.Zero;
+    private readonly Forms.Timer _hookIdleTimer;
 
     public TrayService(
         Action onToggle,
@@ -108,23 +109,55 @@ public sealed class TrayService : IDisposable
             }
         };
 
+        _mouseProc = MouseHookCallback;
+
+        // Nunca instala WH_MOUSE_LL permanentemente: ativa somente enquanto o mouse estiver
+        // sobre o ícone da bandeja e desengancha automaticamente após ~1,4 s sem hover,
+        // eliminando 100% de interferência global no cursor do Windows e em jogos/anti-cheats.
+        _hookIdleTimer = new Forms.Timer { Interval = 500 };
+        _hookIdleTimer.Tick += (_, _) =>
+        {
+            if (_mouseHook != IntPtr.Zero && (DateTime.UtcNow - _lastHoverUtc).TotalMilliseconds >= 1400)
+            {
+                UninstallMouseHook();
+            }
+        };
+
         _notifyIcon.MouseMove += (_, _) =>
         {
             _lastHoverUtc = DateTime.UtcNow;
             _lastHoverPt = Forms.Cursor.Position;
+            if (_onTrayWheelDelta != null)
+            {
+                EnsureMouseHookInstalled();
+            }
         };
+    }
 
-        _mouseProc = MouseHookCallback;
-        if (_onTrayWheelDelta != null)
+    private void EnsureMouseHookInstalled()
+    {
+        if (_mouseHook != IntPtr.Zero) return;
+        try
         {
-            try
+            _mouseHook = SetWindowsHookEx(WhMouseLl, _mouseProc, IntPtr.Zero, 0);
+            if (_mouseHook != IntPtr.Zero && !_hookIdleTimer.Enabled)
             {
-                _mouseHook = SetWindowsHookEx(WhMouseLl, _mouseProc, IntPtr.Zero, 0);
+                _hookIdleTimer.Start();
             }
-            catch
-            {
-                _mouseHook = IntPtr.Zero;
-            }
+        }
+        catch
+        {
+            _mouseHook = IntPtr.Zero;
+        }
+    }
+
+    private void UninstallMouseHook()
+    {
+        _hookIdleTimer.Stop();
+        if (_mouseHook != IntPtr.Zero)
+        {
+            try { UnhookWindowsHookEx(_mouseHook); } catch { }
+            _mouseHook = IntPtr.Zero;
         }
     }
 
@@ -132,12 +165,12 @@ public sealed class TrayService : IDisposable
     {
         if (nCode >= 0 && wParam.ToInt32() == WmMouseWheel && _onTrayWheelDelta != null)
         {
-            if ((DateTime.UtcNow - _lastHoverUtc).TotalMilliseconds < 1300)
+            if ((DateTime.UtcNow - _lastHoverUtc).TotalMilliseconds < 1400)
             {
                 var info = Marshal.PtrToStructure<MsLlHookStruct>(lParam);
                 int dx = Math.Abs(info.Pt.X - _lastHoverPt.X);
                 int dy = Math.Abs(info.Pt.Y - _lastHoverPt.Y);
-                if (dx <= 26 && dy <= 26)
+                if (dx <= 28 && dy <= 28)
                 {
                     short wheelDelta = (short)((info.MouseData >> 16) & 0xFFFF);
                     int step = wheelDelta > 0 ? 4 : -4;
@@ -249,11 +282,8 @@ public sealed class TrayService : IDisposable
 
     public void Dispose()
     {
-        if (_mouseHook != IntPtr.Zero)
-        {
-            UnhookWindowsHookEx(_mouseHook);
-            _mouseHook = IntPtr.Zero;
-        }
+        UninstallMouseHook();
+        try { _hookIdleTimer.Dispose(); } catch { }
         _notifyIcon.Visible = false;
         _notifyIcon.Dispose();
         foreach (var ico in _iconCache.Values)

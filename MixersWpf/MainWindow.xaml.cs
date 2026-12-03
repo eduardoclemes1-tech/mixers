@@ -80,6 +80,8 @@ public partial class MainWindow : Window
     private bool _pinned;
     private int _recordingHotkeyId; // 0 = não gravando, OpenHotkeyId ou MicMuteHotkeyId
     private bool _updating;
+    private bool _isRefreshingAudio;
+    private bool _isBgMonitorRunning;
     private UpdateInfo? _pendingUpdate;
     private DateTime _lastSliderEdit = DateTime.MinValue;
 
@@ -156,18 +158,18 @@ public partial class MainWindow : Window
             isAutostart: WindowsThemeService.IsAutostartEnabled,
             onCheckUpdates: () => Dispatcher.Invoke(() => _ = CheckUpdatesAsync(manual: true)),
             onQuit: () => Dispatcher.Invoke(QuitApplication),
-            onTrayWheelDelta: step => Dispatcher.Invoke(() => OnTrayWheelVolume(step)));
+            onTrayWheelDelta: step => Dispatcher.BeginInvoke(() => OnTrayWheelVolume(step)));
 
         _sessionTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.8) };
         _sessionTimer.Tick += (_, _) =>
         {
             if (_isVisible && (DateTime.UtcNow - _lastSliderEdit).TotalMilliseconds > 600)
             {
-                RefreshAudioState(forceRebuild: false);
+                _ = RefreshAudioStateAsync(forceRebuild: false);
             }
         };
 
-        _realtimeRefreshTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(160) };
+        _realtimeRefreshTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(220) };
         _realtimeRefreshTimer.Tick += (_, _) =>
         {
             _realtimeRefreshTimer.Stop();
@@ -186,11 +188,11 @@ public partial class MainWindow : Window
 
             if (_isVisible)
             {
-                RefreshAudioState(forceRebuild: rebuildDevices);
+                _ = RefreshAudioStateAsync(forceRebuild: rebuildDevices);
             }
             else
             {
-                RunBackgroundAudioAutomations();
+                _ = RunBackgroundAudioAutomationsAsync(forceSessionScan: true);
             }
         };
 
@@ -207,9 +209,9 @@ public partial class MainWindow : Window
             }
         };
 
-        // Monitor leve em segundo plano (3s) para Modo Call + Ícone dinâmico + Lembrar volume
-        _bgMonitorTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
-        _bgMonitorTimer.Tick += (_, _) => RunBackgroundAudioAutomations();
+        // Monitor ultraleve em segundo plano (5s): ícone dinâmico + guarda Zefir + Modo Call (somente se ativo)
+        _bgMonitorTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+        _bgMonitorTimer.Tick += (_, _) => _ = RunBackgroundAudioAutomationsAsync(forceSessionScan: false);
         _bgMonitorTimer.Start();
 
         _settingsSaveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
@@ -227,7 +229,14 @@ public partial class MainWindow : Window
         PreviewKeyDown += OnWindowKeyDown;
 
         UpdateMicsVisibilityVisual();
-        RefreshAudioState(forceRebuild: true);
+        if (!startMinimized)
+        {
+            RefreshAudioState(forceRebuild: true);
+        }
+        else
+        {
+            _tray.UpdateIconState(_audio.GetMasterMute(), _audio.AreAllMicsMuted());
+        }
 
         // Ponte opcional Zefir ↔ Mixers (0% CPU se Zefir não estiver instalado)
         _zefirBridge.StateChanged += state => Dispatcher.BeginInvoke(() => HandleZefirBridgeState(state));
@@ -391,6 +400,19 @@ public partial class MainWindow : Window
 
         _sessionTimer.Start();
         _meterTimer.Start();
+        UpdateWindowWatcherState();
+    }
+
+    private void UpdateWindowWatcherState()
+    {
+        if (_isVisible && _settings.Settings.ShowAllOpenApps && !_settings.Settings.OnlyActiveApps)
+        {
+            _windowWatcher.Start();
+        }
+        else
+        {
+            _windowWatcher.Stop();
+        }
     }
 
     public void HideFlyout()
@@ -402,6 +424,7 @@ public partial class MainWindow : Window
         StopMicTest();
         _sessionTimer.Stop();
         _meterTimer.Stop();
+        UpdateWindowWatcherState();
 
         if (_settings.Settings.Animations)
         {
@@ -659,26 +682,47 @@ public partial class MainWindow : Window
         }
     }
 
-    private void RunBackgroundAudioAutomations()
+    private async Task RunBackgroundAudioAutomationsAsync(bool forceSessionScan)
     {
+        if (_isBgMonitorRunning) return;
+        _isBgMonitorRunning = true;
         try
         {
             bool masterMuted = _audio.GetMasterMute();
             bool micsMuted = _audio.AreAllMicsMuted();
             _tray.UpdateIconState(masterMuted, micsMuted);
 
-            if (!_settings.Settings.AutoDuckOnCall && !_settings.Settings.RememberAppVolumes)
+            // Segurança: se o Zefir foi fechado inesperadamente durante Modo Game, restaura volumes
+            if (_zefirGameModeActive && _zefirSenderPid > 0)
+            {
+                int senderPid = _zefirSenderPid;
+                bool alive = await Task.Run(() => ZefirBridgeService.IsProcessAlive(senderPid));
+                if (!alive)
+                {
+                    RestoreZefirDuckedVolumes();
+                }
+            }
+
+            // Só varre sessões WASAPI em segundo plano quando Modo Call está ligado
+            // ou quando um evento real de nova sessão/dispositivo disparou (evita polling COM/Toolhelp32 ocioso).
+            bool needSessionScan = _settings.Settings.AutoDuckOnCall ||
+                (forceSessionScan && (_settings.Settings.RememberAppVolumes || _zefirGameModeActive));
+            if (!needSessionScan)
                 return;
 
-            var sessions = _isVisible ? _sessions : _audio.RefreshAppSessions();
-
-            // 1. Lembrar volume preferido e sincronizar novas sessões de apps recém-abertos
-            if (!_isVisible)
+            List<AppSessionInfo> sessions;
+            if (_isVisible)
             {
+                sessions = _sessions;
+            }
+            else
+            {
+                var procSnap = await Task.Run(OpenAppsService.CaptureProcessSnapshot);
+                sessions = _audio.RefreshAppSessions(procSnap);
                 ApplySessionPolicies(sessions);
             }
 
-            // 2. Modo Call automático (abaixa música/navegador durante chamadas)
+            // Modo Call automático (abaixa música/navegador durante chamadas)
             if (_settings.Settings.AutoDuckOnCall)
             {
                 bool callActive = sessions.Any(s =>
@@ -709,15 +753,13 @@ public partial class MainWindow : Window
             {
                 RestoreDuckedVolumes();
             }
-
-            // Segurança: se o Zefir foi fechado inesperadamente durante Modo Game, restaura volumes
-            if (_zefirGameModeActive && _zefirSenderPid > 0 && !ZefirBridgeService.IsProcessAlive(_zefirSenderPid))
-            {
-                RestoreZefirDuckedVolumes();
-            }
         }
         catch
         {
+        }
+        finally
+        {
+            _isBgMonitorRunning = false;
         }
     }
 
@@ -880,7 +922,44 @@ public partial class MainWindow : Window
     // ------------------------------------------------------------------
     // Áudio, Medidores e Microfones
     // ------------------------------------------------------------------
+    private async Task RefreshAudioStateAsync(bool forceRebuild)
+    {
+        if (_isRefreshingAudio) return;
+        _isRefreshingAudio = true;
+        try
+        {
+            bool includeOpenApps = _settings.Settings.ShowAllOpenApps && !_settings.Settings.OnlyActiveApps;
+            var (procSnap, openApps) = await Task.Run(() =>
+            {
+                var snap = OpenAppsService.CaptureProcessSnapshot();
+                var apps = includeOpenApps ? OpenAppsService.ListOpenApps(snap) : null;
+                return (snap, apps);
+            });
+
+            ApplyRefreshedAudioState(forceRebuild, procSnap, openApps);
+        }
+        catch
+        {
+        }
+        finally
+        {
+            _isRefreshingAudio = false;
+        }
+    }
+
     private void RefreshAudioState(bool forceRebuild)
+    {
+        var procSnap = OpenAppsService.CaptureProcessSnapshot();
+        var openApps = (_settings.Settings.ShowAllOpenApps && !_settings.Settings.OnlyActiveApps)
+            ? OpenAppsService.ListOpenApps(procSnap)
+            : null;
+        ApplyRefreshedAudioState(forceRebuild, procSnap, openApps);
+    }
+
+    private void ApplyRefreshedAudioState(
+        bool forceRebuild,
+        Dictionary<uint, ProcessSnapEntry> procSnap,
+        List<OpenAppInfo>? openApps)
     {
         DeviceNameText.Text = _audio.GetOutputDeviceName();
 
@@ -890,14 +969,12 @@ public partial class MainWindow : Window
         MasterPercentText.Text = masterPct.ToString();
         ApplyMasterMuteVisual(masterMuted);
 
-        var procSnap = OpenAppsService.CaptureProcessSnapshot();
         var rawSessions = _audio.RefreshAppSessions(procSnap);
 
         // Descobre também apps com janela aberta (barra de tarefas / UWP) que ainda não criaram sessão WASAPI
         HashSet<string>? openAppIds = null;
-        if (_settings.Settings.ShowAllOpenApps && !_settings.Settings.OnlyActiveApps)
+        if (openApps != null)
         {
-            var openApps = OpenAppsService.ListOpenApps(procSnap);
             openAppIds = new HashSet<string>(openApps.Select(a => a.AppId), StringComparer.OrdinalIgnoreCase);
 
             var existingIds = new HashSet<string>(rawSessions.Select(s => s.AppId), StringComparer.OrdinalIgnoreCase);
@@ -1559,7 +1636,8 @@ public partial class MainWindow : Window
     {
         _settings.Settings.ShowAllOpenApps = ShowAllOpenAppsCheck.IsChecked == true;
         _settings.SaveSettings();
-        RefreshAudioState(forceRebuild: true);
+        UpdateWindowWatcherState();
+        _ = RefreshAudioStateAsync(forceRebuild: true);
         StatusText.Text = _settings.Settings.ShowAllOpenApps
             ? "Mostrando todos os apps abertos."
             : "Mostrando só apps com sessão de áudio ativa.";
@@ -1569,7 +1647,8 @@ public partial class MainWindow : Window
     {
         _settings.Settings.OnlyActiveApps = OnlyActiveCheck.IsChecked == true;
         _settings.SaveSettings();
-        RefreshAudioState(forceRebuild: true);
+        UpdateWindowWatcherState();
+        _ = RefreshAudioStateAsync(forceRebuild: true);
         StatusText.Text = _settings.Settings.OnlyActiveApps
             ? "Mostrando só apps tocando agora."
             : "Mostrando todos os apps.";

@@ -128,12 +128,14 @@ public static class WindowsThemeService
             int squareCorners = 1; // DWMWCP_DONOTROUND (cantos retos/quadrados)
             DwmSetWindowAttribute(hwnd, 33, ref squareCorners, sizeof(int));
 
-            // ACCENT_ENABLE_ACRYLICBLURBEHIND = 4, ACCENT_DISABLED = 0
+            // Usa ACCENT_ENABLE_BLURBEHIND (3) em vez de ACCENT_ENABLE_ACRYLICBLURBEHIND (4):
+            // no Windows 10/11 (especialmente 144Hz–240Hz e janelas WPF AllowsTransparency),
+            // o estado 4 causa bug de stall no DWM e travamento do cursor do mouse.
             var accent = new AccentPolicy
             {
-                AccentState = enabled ? 4 : 0,
-                AccentFlags = 2,
-                GradientColor = enabled ? 0x01101018u : 0x00000000u
+                AccentState = enabled ? 3 : 0,
+                AccentFlags = 0,
+                GradientColor = 0u
             };
             int size = Marshal.SizeOf(accent);
             IntPtr ptr = Marshal.AllocHGlobal(size);

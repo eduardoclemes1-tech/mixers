@@ -3,6 +3,14 @@
 Todas as mudanças relevantes deste projeto são documentadas neste arquivo.
 O formato segue o padrão [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o versionamento segue [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [2.3.1] - 2026-12-03
+
+### Corrigido
+- **Fim do travamento do cursor do mouse:** removido o hook global permanente `WH_MOUSE_LL` na inicialização (`TrayService`) — agora só ativa sob demanda enquanto o cursor estiver sobre o ícone da bandeja e desengancha automaticamente em 1,4 s, com despacho assíncrono (`Dispatcher.BeginInvoke`).
+- **Fix DWM 144Hz–240Hz / Windows 11:** substituído `ACCENT_ENABLE_ACRYLICBLURBEHIND (4)` por `ACCENT_ENABLE_BLURBEHIND (3)`, eliminando stalls de composição do DWM em janelas WPF transparentes.
+- **UI Thread livre em segundo plano:** `WindowEventWatcher` (`SetWinEventHook`) agora só fica ativo enquanto o flyout está visível; `_bgMonitorTimer` (5 s) não faz mais polling COM/WASAPI ocioso quando o Modo Call está desligado; snapshots de processos e `ListOpenApps` executam em `Task.Run` com trava de reentrância.
+- **Compatibilidade com anti-cheats (Vanguard/EAC):** `ApplyDesiredStateToNewSession` e `ResolveAppMetadata` agora priorizam `ParseSessionIdentifier` / `QueryFullProcessImageName`, evitando snapshots de processos no callback COM do WASAPI e chamadas `Process.GetProcessById`/`MainModule` em jogos protegidos.
+
 ## [2.2.2] - 2026-11-27
 
 ### Corrigido

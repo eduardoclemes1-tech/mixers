@@ -339,6 +339,9 @@ public static class OpenAppsService
 
     public static bool IsIgnoredShellApp(string appId) => IgnoredShellApps.Contains(appId);
 
+    public static bool IsHostedAudioHelper(string processName)
+        => !string.IsNullOrWhiteSpace(processName) && HostedAudioHelpers.Contains(processName);
+
     /// <summary>
     /// Lista estritamente os aplicativos com janela aberta na área de trabalho / barra de tarefas
     /// (incluindo minimizados na barra de tarefas e apps UWP ativos, excluindo janelas ocultas/cloaked e daemons fechados).
@@ -485,6 +488,13 @@ public sealed class WindowEventWatcher : IDisposable
     {
         _onAppsChanged = onAppsChanged;
         _proc = HandleWinEvent;
+    }
+
+    public void Start()
+    {
+        if (_hookForeground != IntPtr.Zero || _hookObjectLifecycle != IntPtr.Zero || _hookCloak != IntPtr.Zero)
+            return;
+
         try
         {
             _hookForeground = SetWinEventHook(
@@ -519,21 +529,7 @@ public sealed class WindowEventWatcher : IDisposable
         }
     }
 
-    private void HandleWinEvent(
-        IntPtr hWinEventHook,
-        uint eventType,
-        IntPtr hwnd,
-        int idObject,
-        int idChild,
-        uint dwEventThread,
-        uint dwmsEventTime)
-    {
-        if (hwnd == IntPtr.Zero) return;
-        if (eventType != EventSystemForeground && (idObject != ObjidWindow || idChild != 0)) return;
-        _onAppsChanged();
-    }
-
-    public void Dispose()
+    public void Stop()
     {
         if (_hookForeground != IntPtr.Zero)
         {
@@ -550,5 +546,24 @@ public sealed class WindowEventWatcher : IDisposable
             try { UnhookWinEvent(_hookCloak); } catch { }
             _hookCloak = IntPtr.Zero;
         }
+    }
+
+    private void HandleWinEvent(
+        IntPtr hWinEventHook,
+        uint eventType,
+        IntPtr hwnd,
+        int idObject,
+        int idChild,
+        uint dwEventThread,
+        uint dwmsEventTime)
+    {
+        if (hwnd == IntPtr.Zero) return;
+        if (eventType != EventSystemForeground && (idObject != ObjidWindow || idChild != 0)) return;
+        _onAppsChanged();
+    }
+
+    public void Dispose()
+    {
+        Stop();
     }
 }

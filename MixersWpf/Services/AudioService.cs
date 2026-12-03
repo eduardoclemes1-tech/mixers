@@ -310,8 +310,27 @@ public sealed class AudioService : IDisposable
             if (pid == 0) return;
 
             ctrl2.GetSessionIdentifier(out string sessionId);
-            var procSnap = OpenAppsService.CaptureProcessSnapshot();
-            var (appId, _, _) = ResolveAppMetadata(pid, sessionId ?? "", null, procSnap);
+            string sid = sessionId ?? "";
+
+            // Fast-path sem CreateToolhelp32Snapshot no callback COM do WASAPI:
+            // resolve primeiro via sessionId / QueryFullProcessImageName e só tira snapshot
+            // se o processo for um helper hospedado (ex: msedgewebview2 / steamwebhelper).
+            var (parsedExe, parsedName) = ParseSessionIdentifier(sid);
+            string? exePath = !string.IsNullOrEmpty(parsedExe) ? parsedExe : GetProcessExePathSafe(pid);
+            string? rawName = !string.IsNullOrEmpty(exePath)
+                ? Path.GetFileNameWithoutExtension(exePath)
+                : parsedName;
+
+            string appId;
+            if (!string.IsNullOrWhiteSpace(rawName) && !OpenAppsService.IsHostedAudioHelper(rawName))
+            {
+                (appId, _) = OpenAppsService.NormalizeAppIdentity(rawName);
+            }
+            else
+            {
+                var procSnap = OpenAppsService.CaptureProcessSnapshot();
+                (appId, _, _) = ResolveAppMetadata(pid, sid, null, procSnap);
+            }
 
             if (_desiredAppStates.TryGetValue(appId, out var desired) &&
                 newSession is ISimpleAudioVolumeCom simpleVol)
@@ -810,24 +829,8 @@ public sealed class AudioService : IDisposable
             rawName = snapEntry.ExeName;
         }
 
-        if (string.IsNullOrWhiteSpace(rawName))
-        {
-            try
-            {
-                using var proc = Process.GetProcessById((int)pid);
-                rawName = proc.ProcessName;
-                if (string.IsNullOrEmpty(exePath))
-                {
-                    try { exePath = proc.MainModule?.FileName; } catch { }
-                }
-            }
-            catch
-            {
-            }
-        }
-
-        // Fallback essencial para jogos com anti-cheat (Vanguard/EAC) e apps elevados como Administrador:
-        // o identificador WASAPI contém o caminho do executável mesmo quando OpenProcess retorna ACCESS_DENIED.
+        // Prioriza ParseSessionIdentifier antes de Process.GetProcessById/MainModule:
+        // evita chamadas que falham (ACCESS_DENIED) em jogos protegidos por anti-cheat de kernel (Vanguard/EAC).
         if (string.IsNullOrWhiteSpace(rawName) || string.IsNullOrEmpty(exePath))
         {
             var (parsedExe, parsedName) = ParseSessionIdentifier(sessionId);
@@ -835,6 +838,18 @@ public sealed class AudioService : IDisposable
                 exePath = parsedExe;
             if (string.IsNullOrWhiteSpace(rawName) && !string.IsNullOrWhiteSpace(parsedName))
                 rawName = parsedName;
+        }
+
+        if (string.IsNullOrWhiteSpace(rawName))
+        {
+            try
+            {
+                using var proc = Process.GetProcessById((int)pid);
+                rawName = proc.ProcessName;
+            }
+            catch
+            {
+            }
         }
 
         // Atribui processos auxiliares (ex: msedgewebview2 do WhatsApp, steamwebhelper da Steam) ao app pai real
