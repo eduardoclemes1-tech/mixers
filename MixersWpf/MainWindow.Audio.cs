@@ -66,6 +66,7 @@ public partial class MainWindow
                 {
                     if (_audio.SetDefaultOutputDevice(targetId))
                     {
+                        RecordManualOutputSwitch(targetId, targetName);
                         _osd.ShowNotification("\uE7F6", "Saída de áudio alterada", targetName, OsdTone.Audio, groupKey: "output");
                     }
                     CloseOutputDevicesPanel();
@@ -291,8 +292,25 @@ public partial class MainWindow
                 }
             }
 
+            bool needAutoAudio = _settings.Settings.AutoAudioSwitchOnGame ||
+                _settings.Settings.AutoAudioSwitchOnVoiceCall ||
+                _autoAudioSwitchedReason != null;
             bool needSessionScan = _settings.Settings.AutoDuckOnCall ||
                 (forceSessionScan && (_settings.Settings.RememberAppVolumes || _zefirGameModeActive));
+            if (!needAutoAudio && !needSessionScan)
+                return;
+
+            Dictionary<uint, ProcessSnapEntry>? procSnap = null;
+            if (needAutoAudio || !_isVisible)
+            {
+                procSnap = await Task.Run(OpenAppsService.CaptureProcessSnapshot);
+            }
+
+            if (needAutoAudio && procSnap != null)
+            {
+                await EvaluateAutoAudioSwitchAsync(procSnap);
+            }
+
             if (!needSessionScan)
                 return;
 
@@ -303,7 +321,6 @@ public partial class MainWindow
             }
             else
             {
-                var procSnap = await Task.Run(OpenAppsService.CaptureProcessSnapshot);
                 sessions = _audio.RefreshAppSessions(procSnap);
                 ApplySessionPolicies(sessions);
             }
@@ -372,22 +389,7 @@ public partial class MainWindow
         if (_isVisible) RefreshAudioState(forceRebuild: false);
     }
 
-    private void CycleOutputDevice()
-    {
-        var devices = _audio.ListOutputDevices();
-        if (devices.Count < 2)
-        {
-            _osd.ShowNotification("\uE767", devices.Count == 1 ? devices[0].Name : "Sem saída de áudio", null, OsdTone.Warning, groupKey: "output", suppressInExclusiveFullscreen: true);
-            return;
-        }
-        int curIdx = devices.FindIndex(d => d.IsDefault);
-        var next = devices[(curIdx + 1) % devices.Count];
-        if (_audio.SetDefaultOutputDevice(next.DeviceId))
-        {
-            _osd.ShowNotification("\uE7F6", "Saída de áudio alterada", next.Name, OsdTone.Audio, groupKey: "output", suppressInExclusiveFullscreen: true);
-            if (_isVisible) RefreshAudioState(forceRebuild: true);
-        }
-    }
+    private void CycleOutputDevice() => ToggleConfiguredOrCycleOutputDevice();
 
     private void OnTrayWheelVolume(int deltaPct)
     {

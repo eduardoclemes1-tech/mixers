@@ -22,10 +22,47 @@ public class UserSettings
     public bool OnlyActiveApps { get; set; } = false;
     public bool ShowAllOpenApps { get; set; } = true;
     public bool ShowInTaskbar { get; set; } = false;
+
+    // Troca Automática de Áudio (Headset <-> Caixa de Som + Microfone opcional)
+    public bool AutoAudioSwitchOnGame { get; set; } = false;
+    public bool AutoAudioSwitchOnVoiceCall { get; set; } = false;
+    public bool AutoAudioOnlyRestoreIfSwitched { get; set; } = true;
+    public string GameAudioDeviceId { get; set; } = "";
+    public string GameAudioDeviceName { get; set; } = "";
+    public string DesktopAudioDeviceId { get; set; } = "";
+    public string DesktopAudioDeviceName { get; set; } = "";
+    public string GameMicDeviceId { get; set; } = "";
+    public string GameMicDeviceName { get; set; } = "";
+    public string DesktopMicDeviceId { get; set; } = "";
+    public string DesktopMicDeviceName { get; set; } = "";
+    public HashSet<string> WatchedGameProcesses { get; set; } = CreateDefaultWatchedGames();
+
     public Dictionary<string, float> SavedAppVolumes { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<string, bool> SavedAppMutes { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public HashSet<string> PinnedApps { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public HashSet<string> HiddenApps { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public static HashSet<string> CreateDefaultWatchedGames() => new(StringComparer.OrdinalIgnoreCase)
+    {
+        "VALORANT-Win64-Shipping",
+        "cs2",
+        "League of Legends",
+        "FortniteClient-Win64-Shipping",
+        "r5apex",
+        "RainbowSix",
+        "Overwatch",
+        "RocketLeague",
+        "TslGame",
+        "GTA5",
+        "FiveM_GTAProcess",
+        "cod",
+        "dota2",
+        "eldenring",
+        "Cyberpunk2077",
+        "RobloxPlayerBeta",
+        "Marvel-Win64-Shipping",
+        "bf2042"
+    };
 }
 
 public class SettingsService
@@ -80,6 +117,29 @@ public class SettingsService
         s.Hotkey ??= "Ctrl+Alt+M";
         s.MicMuteHotkey ??= "";
         s.CycleOutputHotkey ??= "";
+        s.GameAudioDeviceId ??= "";
+        s.GameAudioDeviceName ??= "";
+        s.DesktopAudioDeviceId ??= "";
+        s.DesktopAudioDeviceName ??= "";
+        s.GameMicDeviceId ??= "";
+        s.GameMicDeviceName ??= "";
+        s.DesktopMicDeviceId ??= "";
+        s.DesktopMicDeviceName ??= "";
+
+        if (s.WatchedGameProcesses == null)
+        {
+            s.WatchedGameProcesses = UserSettings.CreateDefaultWatchedGames();
+        }
+        else
+        {
+            var games = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string g in s.WatchedGameProcesses)
+            {
+                if (!string.IsNullOrWhiteSpace(g))
+                    games.Add(g.Trim());
+            }
+            s.WatchedGameProcesses = games;
+        }
 
         // Preserva comparadores case-insensitive após JsonSerializer.Deserialize
         var vols = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);

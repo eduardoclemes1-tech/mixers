@@ -21,6 +21,7 @@ public partial class MainWindow
     {
         CloseOutputDevicesPanel();
         UpdateInstallStatusUi();
+        RefreshAutoAudioDevicesUi();
         _settingsOpen = true;
         MixerView.Visibility = Visibility.Collapsed;
         SettingsView.Visibility = Visibility.Visible;

@@ -9,19 +9,20 @@
 - **Plataforma:** Windows 10 e Windows 11 (`win-x64`, 100% nativo)
 - **Stack:** C# 12 + WPF (`.NET 8`, `net8.0-windows10.0.19041.0`) + `NAudio.Wasapi`, single-file self-contained (`Mixers.exe`) + instalador oficial Inno Setup (`Mixers-Setup.exe`).
 - **Identidade visual:** Mesma linguagem visual **Windows 11 Fluent Grafite** do Zefir (`ACCENT_ENABLE_BLURBEHIND = 3` compatível com 144Hz–240Hz, zero `DropShadowEffect`, cor dinâmica sincronizada com o Windows + contraste automático `AccentOnFill`, ícones `Segoe MDL2 Assets`, OSD empilhado grafite e ícone oficial `Mixers.ico` embutido).
-- **Versão atual:** `v3.0.0`
+- **Versão atual:** `v3.1.0`
 
 ## 2. Arquitetura (`MixersWpf/`)
-- `App.xaml` / `App.xaml.cs` — Instância única com `EventWaitHandle` (reabre painel no 2º clique), suporte a `--uninstall` / `--quiet` / `--install-handoff`, estilos Fluent Grafite dinâmicos, log thread-safe com rotação em 512 KB.
-- `MainWindow.xaml` + **3 arquivos `partial class MainWindow`**:
+- `App.xaml` / `App.xaml.cs` — Instância única com `EventWaitHandle` (reabre painel no 2º clique), suporte a `--uninstall` / `--quiet` / `--install-handoff`, estilos Fluent Grafite dinâmicos (`AccordionHeaderButtonStyle`, `DarkTextBoxStyle`, `DarkComboBoxStyle`, `DarkComboBoxItemStyle`), log thread-safe com rotação em 512 KB.
+- `MainWindow.xaml` + **4 arquivos `partial class MainWindow`**:
   - `MainWindow.xaml.cs` (núcleo, tema dinâmico do SO, flyout, ponte opcional `Zefir ↔ Mixers`, encerramento)
   - `MainWindow.Audio.cs` (sessões WASAPI, sliders de apps, microfones, Modo Call, seletor de saída, mídia SMTC)
+  - `MainWindow.AutoAudio.cs` (troca automática Fone ↔ Caixa + mic opcional por jogos ou calls de voz, override manual, chips editáveis de jogos)
   - `MainWindow.Settings.cs` (ajustes em cards, 3 atalhos globais, instalação/desinstalação no Windows, auto-update)
 - `Controls/`:
   - `VolumeSliderControl.cs` — Slider DirectX GPU com brushes congelados e medidor de pico ao vivo integrado.
   - `OsdWindow.cs` — Notificações flutuantes empilháveis (até 3 cards) click-through (`WS_EX_NOACTIVATE` pré-aplicado via `EnsureHandle()` + guarda FSE).
 - `Services/`:
-  - `AudioService.cs`, `OpenAppsService.cs`, `MediaInfoService.cs`, `IconService.cs`, `HotkeyService.cs`, `SettingsService.cs`, `TrayService.cs`, `WindowsThemeService.cs`, `UpdateService.cs`, `ZefirBridgeService.cs`, `InstallationService.cs`.
+  - `AudioService.cs`, `AutoAudioSwitchService.cs`, `OpenAppsService.cs`, `MediaInfoService.cs`, `IconService.cs`, `HotkeyService.cs`, `SettingsService.cs`, `TrayService.cs`, `WindowsThemeService.cs`, `UpdateService.cs`, `ZefirBridgeService.cs`, `InstallationService.cs`.
 - `installer/MixersSetup.iss` — Instalador oficial per-user em Português (`Mixers-Setup.exe`).
 - `Mixers.Tests/` — Suite de testes automatizados xUnit rodando no GitHub Actions antes do build.
 
@@ -35,4 +36,5 @@
 - **`v2.1.0` – `v2.2.2`**: Mixer WASAPI multi-saída, todos os apps abertos (UWP/WebView2/Steam), pré-volume síncrono, SMTC Play/Pause dinâmico, ícones UWP e filtro de sessões zumbis.
 - **`v2.3.0`** (2026-12-03): Ponte local opcional `Zefir ↔ Mixers`.
 - **`v2.3.1`** (2026-12-03): Remoção do `WH_MOUSE_LL` permanente, fix blur DWM 180Hz (`BLURBEHIND`) e liberação da UI thread.
-- **`v3.0.0`** (2026-12-16): Novo visual **Windows 11 Fluent Grafite** idêntico ao Zefir (cor dinâmica do SO + contraste automático), OSD empilhado grafite com guarda FSE, 9 bugs reais corrigidos (case-insensitive `SettingsService`, `HICON` leak `TrayService`, `EventWaitHandle` 2ª instância, `ReleaseComObject` `IPolicyConfig`, validação PE + cache-buster `UpdateService`, log com rotação, `CallApps` expandido + ducking em novas sessões Zefir, `--minimized` mic state), modularização em 3 `partial` classes, ícone `Mixers.ico` embutido, instalador oficial **`Mixers-Setup.exe`** (Menu Iniciar + Área de Trabalho + Painel de Controle) e suite **xUnit (`Mixers.Tests`)** no CI.
+- **`v3.0.0`** (2026-12-16): Novo visual **Windows 11 Fluent Grafite** idêntico ao Zefir (cor dinâmica do SO + contraste automático), OSD empilhado grafite com guarda FSE, 9 bugs reais corrigidos (case-insensitive `SettingsService`, `HICON` leak `TrayService`, `EventWaitHandle` 2ª instância, `ReleaseComObject` `IPolicyConfig`, validação PE + cache-buster `UpdateService`, log com rotação, `CallApps` expandido + ducking em novas sessões Zefir, `--minimized` mic state), modularização em `partial` classes, ícone `Mixers.ico` embutido, instalador oficial **`Mixers-Setup.exe`** (Menu Iniciar + Área de Trabalho + Painel de Controle) e suite **xUnit (`Mixers.Tests`)** no CI.
+- **`v3.1.0`** (2026-12-16): **Troca Automática de Áudio** (`AutoAudioSwitchService` + `MainWindow.AutoAudio.cs`) com suporte a troca automática Fone ↔ Caixa + Microfone opcional ao abrir jogos (`WatchedGameProcesses` editável + aliases) ou entrar em call de voz (`Discord`, `DiscordPTB`, `DiscordCanary`, `Vesktop`, `ArmCord`, `TeamSpeak 3/5`), restauração inteligente, respeito a override manual, aviso Bluetooth Hands-Free, unificação com `CycleOutputHotkey` e polimentos (`IconService` cache cap + shutdown-safe `BeginInvoke` + `[PreserveSig]` em `IPolicyConfig`).

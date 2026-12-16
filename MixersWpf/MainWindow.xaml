@@ -316,7 +316,7 @@
 
                         <TextBlock x:Name="VersionBadgeText"
                                    Grid.Column="2"
-                                   Text="v3.0.0"
+                                   Text="v3.1.0"
                                    Foreground="#9A9AA6"
                                    FontFamily="Segoe UI"
                                    FontSize="10.8"
@@ -325,7 +325,7 @@
                 </Border>
 
                 <Border x:Name="SettingsBodyBand" Grid.Row="1" Padding="12,10,12,10">
-                    <ScrollViewer VerticalScrollBarVisibility="Hidden"
+                    <ScrollViewer VerticalScrollBarVisibility="Auto"
                                   HorizontalScrollBarVisibility="Disabled">
                         <StackPanel>
                             <!-- Card 1: Aparência & Janela -->
@@ -350,6 +350,265 @@
                                     <CheckBox x:Name="ShowInTaskbarCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Mostrar na barra de tarefas" Margin="0,0,0,8" Click="ShowInTaskbarCheck_Click"/>
                                     <CheckBox x:Name="AutostartCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Iniciar com o Windows" Margin="0,0,0,8" Click="AutostartCheck_Click"/>
                                     <CheckBox x:Name="PinCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Fixar painel na tela" Click="PinCheck_Click"/>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Card 2: Troca Automática de Áudio (Headset <-> Caixa de Som + Microfone opcional) -->
+                            <Border Background="{DynamicResource SurfaceCardBrush}" BorderBrush="{DynamicResource SurfaceBorderBrush}" BorderThickness="1" CornerRadius="10" Margin="0,0,0,9">
+                                <StackPanel>
+                                    <Button x:Name="AudioAccordionBtn" Style="{StaticResource AccordionHeaderButtonStyle}" Click="AudioAccordionBtn_Click">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="&#xE7F6;" FontFamily="Segoe MDL2 Assets" FontSize="12.5" Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,8,0">
+                                                <TextBlock Text="Troca Automática de Áudio"
+                                                           Foreground="#F2F2F5"
+                                                           FontFamily="Segoe UI"
+                                                           FontSize="11.2"
+                                                           FontWeight="SemiBold"/>
+                                                <StackPanel Orientation="Horizontal" Margin="0,1.5,0,0">
+                                                    <Ellipse x:Name="AudioAccordionDot" Width="6" Height="6" Fill="#6E6E7A" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                                                    <TextBlock x:Name="AudioAccordionStatusText"
+                                                               Text="Inativo · toque para configurar"
+                                                               Foreground="#9A9AA6"
+                                                               FontFamily="Segoe UI"
+                                                               FontSize="9.5"
+                                                               TextTrimming="CharacterEllipsis"/>
+                                                </StackPanel>
+                                            </StackPanel>
+                                            <TextBlock x:Name="AudioAccordionChevron" Grid.Column="2" Text="&#xE70D;" FontFamily="Segoe MDL2 Assets" FontSize="10" Foreground="#9A9AA6" VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </Button>
+
+                                    <Border x:Name="AudioAccordionBody" Visibility="Collapsed" BorderBrush="#18FFFFFF" BorderThickness="0,1,0,0" Padding="12,9,12,10">
+                                        <StackPanel>
+                                            <Grid Margin="0,0,0,8">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock x:Name="CurrentAudioDeviceText"
+                                                           Text="Saída atual: --"
+                                                           Foreground="#F2F2F5"
+                                                           FontFamily="Segoe UI"
+                                                           FontSize="9.8"
+                                                           FontWeight="SemiBold"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           VerticalAlignment="Center"
+                                                           Margin="0,0,6,0"/>
+                                                <Button x:Name="RefreshAudioDevicesBtn"
+                                                        Grid.Column="1"
+                                                        Style="{StaticResource PillButtonStyle}"
+                                                        Width="24" Height="22"
+                                                        Padding="0"
+                                                        Margin="0,0,4,0"
+                                                        ToolTip="Atualizar lista de dispositivos conectados"
+                                                        Click="RefreshAudioDevicesBtn_Click">
+                                                    <TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" FontSize="10"/>
+                                                </Button>
+                                                <Button x:Name="QuickAudioToggleBtn"
+                                                        Grid.Column="2"
+                                                        Content="Alternar"
+                                                        Style="{StaticResource PillButtonStyle}"
+                                                        FontSize="9.2"
+                                                        Padding="8,2"
+                                                        Click="QuickAudioToggleBtn_Click"/>
+                                            </Grid>
+
+                                            <CheckBox x:Name="AutoAudioGameCheck"
+                                                      Style="{StaticResource ModernCheckBoxStyle}"
+                                                      Content="Trocar ao abrir/fechar jogo"
+                                                      FontSize="10.8"
+                                                      Margin="0,0,0,6"
+                                                      Click="AutoAudioGameCheck_Click"/>
+
+                                            <CheckBox x:Name="AutoAudioCallCheck"
+                                                      Style="{StaticResource ModernCheckBoxStyle}"
+                                                      Content="Trocar ao entrar em call (Discord / TS)"
+                                                      FontSize="10.6"
+                                                      Margin="0,0,0,6"
+                                                      Click="AutoAudioCallCheck_Click"/>
+
+                                            <CheckBox x:Name="AutoAudioOnlyRestoreCheck"
+                                                      Style="{StaticResource ModernCheckBoxStyle}"
+                                                      Content="Só voltar p/ caixa se o Mixers trocou"
+                                                      FontSize="10.2"
+                                                      Margin="0,0,0,9"
+                                                      ToolTip="Se você já estava usando o fone manualmente antes do jogo/call, o Mixers respeita sua escolha e não joga de volta para a caixa."
+                                                      Click="AutoAudioOnlyRestoreCheck_Click"/>
+
+                                            <Grid Margin="0,0,0,5">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="92"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="Fone (Jogo/Call):" Foreground="#9A9AA6" FontFamily="Segoe UI" FontSize="9.4" VerticalAlignment="Center"/>
+                                                <ComboBox x:Name="GameAudioDeviceCombo"
+                                                          Grid.Column="1"
+                                                          Style="{StaticResource DarkComboBoxStyle}"
+                                                          Height="25"
+                                                          DisplayMemberPath="DisplayLabel"
+                                                          SelectedValuePath="DeviceId"
+                                                          SelectionChanged="AutoAudioDeviceCombo_SelectionChanged"/>
+                                            </Grid>
+
+                                            <Grid Margin="0,0,0,7">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="92"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="Caixa / Padrão:" Foreground="#9A9AA6" FontFamily="Segoe UI" FontSize="9.4" VerticalAlignment="Center"/>
+                                                <ComboBox x:Name="DesktopAudioDeviceCombo"
+                                                          Grid.Column="1"
+                                                          Style="{StaticResource DarkComboBoxStyle}"
+                                                          Height="25"
+                                                          DisplayMemberPath="DisplayLabel"
+                                                          SelectedValuePath="DeviceId"
+                                                          SelectionChanged="AutoAudioDeviceCombo_SelectionChanged"/>
+                                            </Grid>
+
+                                            <UniformGrid Columns="2">
+                                                <Button x:Name="ToggleMicSwitchRowBtn"
+                                                        Content="Microfone (opcional)"
+                                                        Style="{StaticResource PillButtonStyle}"
+                                                        FontSize="9.2"
+                                                        Height="25"
+                                                        Margin="0,0,3,0"
+                                                        Click="ToggleMicSwitchRowBtn_Click"/>
+                                                <Button x:Name="ToggleWatchedGamesBtn"
+                                                        Content="Jogos (18)"
+                                                        Style="{StaticResource PillButtonStyle}"
+                                                        FontSize="9.2"
+                                                        Height="25"
+                                                        Margin="3,0,0,0"
+                                                        Click="ToggleWatchedGamesBtn_Click"/>
+                                            </UniformGrid>
+
+                                            <StackPanel x:Name="MicSwitchRow" Visibility="Collapsed" Margin="0,7,0,0">
+                                                <Grid Margin="0,0,0,5">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="92"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="Mic (Jogo/Call):" Foreground="#9A9AA6" FontFamily="Segoe UI" FontSize="9.2" VerticalAlignment="Center"/>
+                                                    <ComboBox x:Name="GameMicDeviceCombo"
+                                                              Grid.Column="1"
+                                                              Style="{StaticResource DarkComboBoxStyle}"
+                                                              Height="25"
+                                                              DisplayMemberPath="DisplayLabel"
+                                                              SelectedValuePath="DeviceId"
+                                                              SelectionChanged="AutoAudioDeviceCombo_SelectionChanged"/>
+                                                </Grid>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="92"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="Mic Padrão:" Foreground="#9A9AA6" FontFamily="Segoe UI" FontSize="9.2" VerticalAlignment="Center"/>
+                                                    <ComboBox x:Name="DesktopMicDeviceCombo"
+                                                              Grid.Column="1"
+                                                              Style="{StaticResource DarkComboBoxStyle}"
+                                                              Height="25"
+                                                              DisplayMemberPath="DisplayLabel"
+                                                              SelectedValuePath="DeviceId"
+                                                              SelectionChanged="AutoAudioDeviceCombo_SelectionChanged"/>
+                                                </Grid>
+                                            </StackPanel>
+
+                                            <StackPanel x:Name="WatchedGamesRow" Visibility="Collapsed" Margin="0,8,0,0">
+                                                <Grid Margin="0,0,0,4">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBox x:Name="NewWatchedGameBox"
+                                                             Grid.Column="0"
+                                                             Style="{StaticResource DarkTextBoxStyle}"
+                                                             Height="25"
+                                                             Padding="7,2"
+                                                             FontSize="9.8"
+                                                             Margin="0,0,4,0"
+                                                             ToolTip="Ex: VALORANT-Win64-Shipping, cs2, r5apex"
+                                                             KeyDown="NewWatchedGameBox_KeyDown"/>
+                                                    <Button x:Name="AddWatchedGameBtn"
+                                                            Grid.Column="1"
+                                                            Content="+"
+                                                            Style="{StaticResource PillButtonStyle}"
+                                                            Background="{DynamicResource AccentBrush}"
+                                                            Foreground="{DynamicResource AccentOnFillBrush}"
+                                                            BorderThickness="0"
+                                                            FontWeight="Bold"
+                                                            Width="26"
+                                                            Height="25"
+                                                            Padding="0"
+                                                            Margin="0,0,4,0"
+                                                            ToolTip="Adicionar processo à lista"
+                                                            Click="AddWatchedGameBtn_Click"/>
+                                                    <Button x:Name="ResetWatchedGamesBtn"
+                                                            Grid.Column="2"
+                                                            Content="Padrão"
+                                                            Style="{StaticResource PillButtonStyle}"
+                                                            FontSize="9.2"
+                                                            Height="25"
+                                                            Padding="7,2"
+                                                            ToolTip="Restaurar lista padrão de jogos"
+                                                            Click="ResetWatchedGamesBtn_Click"/>
+                                                </Grid>
+                                                <TextBlock Text="Adicione o nome do processo (sem .exe), ex: cs2, valorant"
+                                                           Foreground="#9A9AA6"
+                                                           FontFamily="Segoe UI"
+                                                           FontSize="9"
+                                                           Margin="0,0,0,5"/>
+                                                <ScrollViewer MaxHeight="94"
+                                                              VerticalScrollBarVisibility="Auto"
+                                                              HorizontalScrollBarVisibility="Disabled">
+                                                    <WrapPanel x:Name="WatchedGamesChipsPanel"/>
+                                                </ScrollViewer>
+                                            </StackPanel>
+
+                                            <TextBlock x:Name="AudioSwitchHintText"
+                                                       Visibility="Collapsed"
+                                                       Text="Conecte sua caixa de som ou outro dispositivo e clique em atualizar para configurar os dois."
+                                                       Foreground="#FBBF24"
+                                                       FontFamily="Segoe UI"
+                                                       FontSize="9"
+                                                       TextWrapping="Wrap"
+                                                       Margin="0,6,0,0"/>
+
+                                            <TextBlock x:Name="BluetoothMicWarningText"
+                                                       Visibility="Collapsed"
+                                                       Text="Microfone Bluetooth (Hands-Free) pode reduzir a qualidade do som do fone para modo chamada (mono). Prefira um microfone dedicado ou deixe 'Não alterar'."
+                                                       Foreground="#FBBF24"
+                                                       FontFamily="Segoe UI"
+                                                       FontSize="9"
+                                                       TextWrapping="Wrap"
+                                                       Margin="0,6,0,0"/>
+
+                                            <TextBlock x:Name="VoiceCallAudioStatusText"
+                                                       Visibility="Collapsed"
+                                                       Text="No Discord/TeamSpeak, deixe Saída/Entrada em 'Padrão'."
+                                                       Foreground="#8E8E9A"
+                                                       FontFamily="Segoe UI"
+                                                       FontSize="9"
+                                                       TextWrapping="Wrap"
+                                                       Margin="0,6,0,0"/>
+
+                                            <TextBlock x:Name="ZefirCoexistHintText"
+                                                       Visibility="Collapsed"
+                                                       Text="Dica: se também usar o Zefir, mantenha a troca automática ativada em apenas um app."
+                                                       Foreground="#8E8E9A"
+                                                       FontFamily="Segoe UI"
+                                                       FontSize="8.8"
+                                                       TextWrapping="Wrap"
+                                                       Margin="0,4,0,0"/>
+                                        </StackPanel>
+                                    </Border>
                                 </StackPanel>
                             </Border>
 
@@ -486,7 +745,7 @@
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <TextBlock x:Name="StatusText"
-                                   Text="Mixers v3.0.0"
+                                   Text="Mixers v3.1.0"
                                    Foreground="#9A9AA6"
                                    FontFamily="Segoe UI"
                                    FontSize="10.2"

@@ -197,6 +197,7 @@ public partial class MainWindow : Window
             if (rebuildDevices)
             {
                 _audio.MarkEndpointsDirty();
+                RefreshAutoAudioDevicesUi();
             }
 
             if (_isVisible)
@@ -225,6 +226,8 @@ public partial class MainWindow : Window
         _bgMonitorTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
         _bgMonitorTimer.Tick += (_, _) => _ = RunBackgroundAudioAutomationsAsync(forceSessionScan: false);
         _bgMonitorTimer.Start();
+
+        InitializeAutoAudioUi();
 
         _settingsSaveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
         _settingsSaveTimer.Tick += (_, _) =>
@@ -267,7 +270,11 @@ public partial class MainWindow : Window
             _isVisible = false;
         }
 
-        _ = Task.Delay(3000).ContinueWith(_ => Dispatcher.Invoke(() => _ = CheckUpdatesAsync(manual: false)));
+        _ = Task.Delay(3000).ContinueWith(_ =>
+        {
+            if (!Dispatcher.HasShutdownStarted && !Dispatcher.HasShutdownFinished)
+                Dispatcher.BeginInvoke(() => _ = CheckUpdatesAsync(manual: false));
+        });
     }
 
     // ------------------------------------------------------------------
@@ -320,6 +327,7 @@ public partial class MainWindow : Window
         {
             WindowsThemeService.SetAcrylicBlur(this, _settings.Settings.TransparentGlass);
             UpdateInstallStatusUi();
+            RenderWatchedGamesChips();
         }
     }
 
@@ -490,11 +498,11 @@ public partial class MainWindow : Window
 
     private void OnWindowDeactivated()
     {
-        if (_pinned || _recordingHotkeyId != 0 || _confirmOpen || !_isVisible) return;
+        if (_pinned || _recordingHotkeyId != 0 || _confirmOpen || !_isVisible || IsAnyAutoAudioDropDownOpen()) return;
         Dispatcher.BeginInvoke(DispatcherPriority.Background, async () =>
         {
             await Task.Delay(120);
-            if (!_pinned && _recordingHotkeyId == 0 && !_confirmOpen && _isVisible && !WindowsThemeService.IsOurProcessForeground())
+            if (!_pinned && _recordingHotkeyId == 0 && !_confirmOpen && _isVisible && !IsAnyAutoAudioDropDownOpen() && !WindowsThemeService.IsOurProcessForeground())
             {
                 HideFlyout();
             }

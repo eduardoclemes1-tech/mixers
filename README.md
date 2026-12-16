@@ -30,7 +30,7 @@ Escolha a opção que preferir (os links sempre apontam para a versão mais rece
 
 - 🪟 **Visual nativo Windows 11 (Acrylic + GPU 60/144Hz):** vidro fosco real que desfoca o fundo atrás do painel, cantos retos/quadrados, opção de fundo opaco e **paleta sincronizada automaticamente com a cor de destaque do Windows ao vivo**.
 - 🔄 **Todos os apps abertos em tempo real:** detecta instantaneamente aplicativos abertos (janelas da área de trabalho, apps da Microsoft Store/UWP e apps minimizados na bandeja como **Discord**, **WhatsApp**, **Spotify** e **Steam**), vincula áudio de processos WebView2/helpers ao aplicativo real e aplica **pré-volume e pré-mute síncronos** no 1º milissegundo ao tocar áudio.
-- 🎧 **Trocar dispositivo de saída com 1 clique:** alterne entre fone, caixa de som e monitor/TV pelo cabeçalho ou por atalho global, com monitoramento multi-saída (`Multimedia` e `Communications`) e detecção automática de dispositivos plugados.
+- 🎧 **Trocar dispositivo de saída com 1 clique & Troca Automática de Áudio:** alterne entre fone, caixa de som e monitor/TV pelo cabeçalho ou atalho global (incluindo microfone opcional), ou ative a **Troca Automática** para mudar para o **Fone** ao abrir jogos ou entrar em calls no **Discord / Vesktop / TeamSpeak** e voltar para a **Caixa / Padrão** ao encerrar — com restauração inteligente e suporte Plug & Play.
 - 🎚️ **Sliders estilo EarTrumpet:** trilha fina de `2px` renderizada em DirectX com **medidor de pico branco ao vivo integrado**, pílula vertical slim, ajuste pela roda do mouse e menu de contexto (fixar no topo, restaurar 100% e ocultar).
 - 🎨 **Ícones reais dos aplicativos:** extração em múltiplas camadas a partir de `IconPath` WASAPI, `AppxManifest.xml` (Store/UWP), `SHGetFileInfo` e `ExtractAssociatedIcon`.
 - 🎙️ **Microfones, Medidor de Voz e Mute Global:** controle de ganho, mute individual, botão **`Testar`**, indicador de nível ao vivo (`Silêncio`, `Baixo`, `Ideal`, `Alto!`) e atalho global exclusivo para mutar todos os microfones.
@@ -75,17 +75,20 @@ mixers/
 │   │   ├── OsdWindow.cs         # OSD flutuante de volume, mic e troca de saída
 │   │   └── VolumeSliderControl.cs
 │   ├── Services/
-│   │   ├── AudioService.cs      # WASAPI multi-saída, pré-volume síncrono e micros
-│   │   ├── HotkeyService.cs     # Atalhos globais (combinação ou tecla única)
-│   │   ├── IconService.cs       # Extração de ícones Win32 + UWP AppxManifest
-│   │   ├── MediaInfoService.cs  # Título da música atual (Windows SMTC)
-│   │   ├── OpenAppsService.cs   # Descoberta de apps abertos e vínculo de processo-pai
-│   │   ├── SettingsService.cs   # Persistência em %APPDATA%\Mixers\settings.json
-│   │   ├── TrayService.cs       # Ícone dinâmico na bandeja + scroll do mouse
-│   │   ├── UpdateService.cs     # Auto-update via GitHub Releases API
-│   │   └── WindowsThemeService.cs
+│   │   ├── AudioService.cs           # WASAPI multi-saída, pré-volume síncrono e micros
+│   │   ├── AutoAudioSwitchService.cs # Troca automática Fone ↔ Caixa + detecção de calls/jogos
+│   │   ├── HotkeyService.cs          # Atalhos globais (combinação ou tecla única)
+│   │   ├── IconService.cs            # Extração de ícones Win32 + UWP AppxManifest
+│   │   ├── InstallationService.cs    # Instalação/desinstalação no Menu Iniciar e Painel de Controle
+│   │   ├── MediaInfoService.cs       # Título da música atual (Windows SMTC)
+│   │   ├── OpenAppsService.cs        # Descoberta de apps abertos e vínculo de processo-pai
+│   │   ├── SettingsService.cs        # Persistência em %APPDATA%\Mixers\settings.json
+│   │   ├── TrayService.cs            # Ícone dinâmico na bandeja + scroll do mouse
+│   │   ├── UpdateService.cs          # Auto-update via GitHub Releases API
+│   │   ├── WindowsThemeService.cs    # Paleta Fluent Grafite sincronizada com o Windows
+│   │   └── ZefirBridgeService.cs     # Ponte local opcional Zefir ↔ Mixers
 │   ├── App.xaml / App.xaml.cs
-│   ├── MainWindow.xaml / MainWindow.xaml.cs
+│   ├── MainWindow.xaml / .xaml.cs / .Audio.cs / .AutoAudio.cs / .Settings.cs
 │   └── Mixers.csproj
 ├── Mixers.sln
 ├── build_windows.bat

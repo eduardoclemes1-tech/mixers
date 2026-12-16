@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Windows.Media;
 using Xunit;
@@ -119,5 +120,102 @@ public class CoreServicesTests
         Assert.Equal(65536, vals["EstimatedSize"]);
         Assert.True(InstallationService.IsPathInsideDir(fakeExe, @"C:\Users\Player\AppData\Local\Programs\Mixers"));
         Assert.False(InstallationService.IsPathInsideDir(@"C:\Users\Player\Downloads\Mixers.exe", @"C:\Users\Player\AppData\Local\Programs\Mixers"));
+    }
+
+    [Fact]
+    public void SettingsService_Load_PreservesAutoAudioSettingsAndCaseInsensitiveWatchedGames()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"mixers_autoaudio_test_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            string json = """
+            {
+              "AutoAudioSwitchOnGame": true,
+              "AutoAudioSwitchOnVoiceCall": true,
+              "AutoAudioOnlyRestoreIfSwitched": false,
+              "GameAudioDeviceId": "{0.0.0.00000000}.{headset}",
+              "GameAudioDeviceName": "HyperX Cloud",
+              "DesktopAudioDeviceId": "{0.0.0.00000000}.{speakers}",
+              "DesktopAudioDeviceName": "Alto-falantes",
+              "WatchedGameProcesses": ["CS2", "Valorant", " "]
+            }
+            """;
+            File.WriteAllText(Path.Combine(tempDir, "settings.json"), json);
+
+            var svc = new SettingsService(tempDir);
+            Assert.True(svc.Settings.AutoAudioSwitchOnGame);
+            Assert.True(svc.Settings.AutoAudioSwitchOnVoiceCall);
+            Assert.False(svc.Settings.AutoAudioOnlyRestoreIfSwitched);
+            Assert.Equal("HyperX Cloud", svc.Settings.GameAudioDeviceName);
+            Assert.Equal(2, svc.Settings.WatchedGameProcesses.Count);
+            Assert.Contains("cs2", svc.Settings.WatchedGameProcesses);
+            Assert.Contains("VALORANT", svc.Settings.WatchedGameProcesses);
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
+    [Fact]
+    public void AutoAudioSwitchService_FindRunningWatchedGame_MatchesExactAliasesAndFiveM()
+    {
+        var watched = UserSettings.CreateDefaultWatchedGames();
+
+        var procsAlias = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "explorer", "r5apex_dx12" };
+        Assert.Equal("r5apex", AutoAudioSwitchService.FindRunningWatchedGame(procsAlias, watched));
+
+        var procsFiveM = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Discord", "FiveM_b3258_GTAProcess" };
+        Assert.Equal("FiveM_GTAProcess", AutoAudioSwitchService.FindRunningWatchedGame(procsFiveM, watched));
+
+        var procsZefir = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "CustomIndieGame" };
+        Assert.Equal("CustomIndieGame", AutoAudioSwitchService.FindRunningWatchedGame(procsZefir, watched, "CustomIndieGame.exe"));
+
+        var procsIdle = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "chrome", "spotify" };
+        Assert.Null(AutoAudioSwitchService.FindRunningWatchedGame(procsIdle, watched));
+    }
+
+    [Theory]
+    [InlineData("Headset (WH-1000XM4 Hands-Free AG Audio)", true)]
+    [InlineData("Fones Bluetooth Stereo (HFP)", true)]
+    [InlineData("HyperX QuadCast", false)]
+    [InlineData("Microfone (Realtek Audio)", false)]
+    public void AutoAudioSwitchService_IsLikelyBluetoothHandsFree_DetectsHandsFreeProfiles(string deviceName, bool expected)
+    {
+        Assert.Equal(expected, AutoAudioSwitchService.IsLikelyBluetoothHandsFree(deviceName));
+    }
+
+    [Fact]
+    public void AutoAudioSwitchService_BuildComboList_IncludesNoneAndDisconnectedPlaceholder()
+    {
+        var active = new[]
+        {
+            new AudioEndpointOption { DeviceId = "id-1", Name = "Fones USB", IsDefault = true, IsCapture = true }
+        };
+
+        var combo = AutoAudioSwitchService.BuildComboList(
+            active,
+            savedId: "id-old",
+            savedName: "Microfone Mesa",
+            isCapture: true,
+            includeNone: true);
+
+        Assert.Equal(3, combo.Count);
+        Assert.Equal("", combo[0].DeviceId);
+        Assert.Equal("Não alterar", combo[0].Name);
+        Assert.Equal("✓ Fones USB", combo[1].DisplayLabel);
+        Assert.True(combo[2].IsDisconnectedPlaceholder);
+        Assert.Equal("Microfone Mesa (desconectado)", combo[2].DisplayLabel);
+    }
+
+    [Theory]
+    [InlineData("cs2.exe", "cs2")]
+    [InlineData("  \"C:\\Games\\VALORANT\\VALORANT-Win64-Shipping.exe\"  ", "VALORANT-Win64-Shipping")]
+    [InlineData("r5apex_dx12", "r5apex_dx12")]
+    [InlineData("   ", "")]
+    public void AutoAudioSwitchService_NormalizeProcessName_CleansPathAndExe(string input, string expected)
+    {
+        Assert.Equal(expected, AutoAudioSwitchService.NormalizeProcessName(input));
     }
 }

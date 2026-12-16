@@ -48,17 +48,17 @@ public sealed class MicrophoneInfo
 [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
 internal interface IPolicyConfig
 {
-    int GetMixFormat(string pszDeviceName, IntPtr ppFormat);
-    int GetDeviceFormat(string pszDeviceName, bool bDefault, IntPtr ppFormat);
-    int ResetDeviceFormat(string pszDeviceName);
-    int SetDeviceFormat(string pszDeviceName, IntPtr pEndpointFormat, IntPtr mixFormat);
-    int GetProcessingPeriod(string pszDeviceName, bool bDefault, IntPtr pmftDefaultPeriod, IntPtr pmftMinimumPeriod);
-    int SetProcessingPeriod(string pszDeviceName, IntPtr pmftPeriod);
-    int GetShareMode(string pszDeviceName, IntPtr pMode);
-    int SetShareMode(string pszDeviceName, IntPtr mode);
-    int GetPropertyValue(string pszDeviceName, bool bFxStore, IntPtr key, IntPtr pv);
-    int SetPropertyValue(string pszDeviceName, bool bFxStore, IntPtr key, IntPtr pv);
-    int SetDefaultEndpoint([MarshalAs(UnmanagedType.LPWStr)] string pszDeviceId, int role);
+    [PreserveSig] int GetMixFormat(string pszDeviceName, IntPtr ppFormat);
+    [PreserveSig] int GetDeviceFormat(string pszDeviceName, bool bDefault, IntPtr ppFormat);
+    [PreserveSig] int ResetDeviceFormat(string pszDeviceName);
+    [PreserveSig] int SetDeviceFormat(string pszDeviceName, IntPtr pEndpointFormat, IntPtr mixFormat);
+    [PreserveSig] int GetProcessingPeriod(string pszDeviceName, bool bDefault, IntPtr pmftDefaultPeriod, IntPtr pmftMinimumPeriod);
+    [PreserveSig] int SetProcessingPeriod(string pszDeviceName, IntPtr pmftPeriod);
+    [PreserveSig] int GetShareMode(string pszDeviceName, IntPtr pMode);
+    [PreserveSig] int SetShareMode(string pszDeviceName, IntPtr mode);
+    [PreserveSig] int GetPropertyValue(string pszDeviceName, bool bFxStore, IntPtr key, IntPtr pv);
+    [PreserveSig] int SetPropertyValue(string pszDeviceName, bool bFxStore, IntPtr key, IntPtr pv);
+    [PreserveSig] int SetDefaultEndpoint([MarshalAs(UnmanagedType.LPWStr)] string pszDeviceId, int role);
 }
 
 [ComImport]
@@ -464,9 +464,10 @@ public sealed class AudioService : IDisposable
             rawPolicy = Activator.CreateInstance(type);
             if (rawPolicy is not IPolicyConfig policy) return false;
 
-            policy.SetDefaultEndpoint(deviceId, 0); // eConsole
-            policy.SetDefaultEndpoint(deviceId, 1); // eMultimedia
-            policy.SetDefaultEndpoint(deviceId, 2); // eCommunications
+            int hr0 = policy.SetDefaultEndpoint(deviceId, 0); // eConsole
+            int hr1 = policy.SetDefaultEndpoint(deviceId, 1); // eMultimedia
+            int hr2 = policy.SetDefaultEndpoint(deviceId, 2); // eCommunications
+            if (hr0 != 0 && hr1 != 0 && hr2 != 0) return false;
             RebuildRenderEndpoints();
             return true;
         }

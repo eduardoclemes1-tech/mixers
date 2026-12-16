@@ -66,6 +66,7 @@ public static class IconService
             TryExtractShellIcon(exePath) ??
             TryExtractAssociatedIcon(exePath);
 
+        if (Cache.Count >= 200) Cache.Clear();
         Cache[cacheKey] = result;
         return result;
     }

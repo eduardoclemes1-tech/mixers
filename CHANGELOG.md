@@ -3,6 +3,20 @@
 Todas as mudanças relevantes deste projeto são documentadas neste arquivo.
 O formato segue o padrão [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o versionamento segue [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [3.1.0] - 2026-12-16
+
+### Adicionado
+- **Troca Automática de Áudio (`AutoAudioSwitchService` + `MainWindow.AutoAudio.cs`):** alterna automaticamente entre **Fone (Jogo/Call)** e **Caixa / Padrão** (e opcionalmente o microfone padrão em `eConsole`, `eMultimedia` e `eCommunications`) ao:
+  - **Abrir/fechar jogos** configurados na lista editável de processos (`WatchedGameProcesses`, já pré-carregada com 18 jogos populares + suporte a aliases/FiveM e integração opcional com Zefir, usando apenas `CreateToolhelp32Snapshot` somente leitura — 0% risco anti-cheat).
+  - **Entrar/sair de calls de voz** (Discord, Discord PTB, Discord Canary, Vesktop, ArmCord, TeamSpeak 3 e TeamSpeak 5) via detecção WASAPI de sessões de captura ativas (`IAudioSessionManager2`), com tolerância de ~5 s para troca de canais sem oscilar o áudio.
+- **Safeguards inteligentes & Plug & Play:** opção **"Só voltar p/ caixa se o Mixers trocou"** (respeita se o usuário já estava no headset manualmente), verificação prévia para evitar re-aplicação COM sem necessidade (zero estalo no áudio), respeito a trocas manuais pelo cabeçalho/atalho global até o fim do jogo/call, alerta de perfil Bluetooth Hands-Free (mono), placeholders de dispositivos desconectados, atualização automática Plug & Play e dica de coexistência independente caso também use o Zefir.
+- **Unificação do atalho global / bandeja (`ToggleConfiguredOrCycleOutputDevice`):** o atalho global de alternar saída e a opção na bandeja agora alternam diretamente os perfis configurados (Fone ↔ Caixa + Mic opcional) ou ciclam entre saídas disponíveis.
+
+### Corrigido & Melhorado
+- **`IPolicyConfig` com `[PreserveSig]` (`AudioService`):** captura HRESULT individual das roles `eConsole`, `eMultimedia` e `eCommunications`.
+- **Segurança no shutdown & limite de cache:** check inicial de atualização usa `Dispatcher.BeginInvoke` com guarda `HasShutdownStarted` (`MainWindow.xaml.cs`), e cache de ícones (`IconService`) limitado em 200 entradas.
+- **Testes unitários xUnit (`Mixers.Tests`):** 5 novos blocos de testes cobrindo `AutoAudioSwitchService` e persistência case-insensitive de `WatchedGameProcesses`.
+
 ## [3.0.0] - 2026-12-16
 
 ### Adicionado

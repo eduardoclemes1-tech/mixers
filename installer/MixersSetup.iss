@@ -1,9 +1,9 @@
 ; Script oficial do instalador do Mixers (Inno Setup 6+)
 ; Compilado automaticamente pelo GitHub Actions em windows-latest:
-;   ISCC.exe /DMyAppVersion=3.0.0 installer\MixersSetup.iss
+;   ISCC.exe /DMyAppVersion=3.1.0 installer\MixersSetup.iss
 
 #ifndef MyAppVersion
-  #define MyAppVersion "3.0.0"
+  #define MyAppVersion "3.1.0"
 #endif
 
 [Setup]
