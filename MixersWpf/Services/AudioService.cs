@@ -75,16 +75,6 @@ internal interface ISimpleAudioVolumeCom
 public sealed class AudioService : IDisposable
 {
     public const string SystemSoundsId = "__system_sounds__";
-    private const uint ProcessQueryLimitedInformation = 0x1000;
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern IntPtr OpenProcess(uint dwDesiredAccess, bool bInheritHandle, uint dwProcessId);
-
-    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-    private static extern bool QueryFullProcessImageName(IntPtr hProcess, uint dwFlags, StringBuilder lpExeName, ref uint lpdwSize);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern bool CloseHandle(IntPtr hObject);
 
     [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     private static extern uint QueryDosDevice(string lpDeviceName, StringBuilder lpTargetPath, uint ucchMax);
@@ -245,29 +235,6 @@ public sealed class AudioService : IDisposable
         return (null, null);
     }
 
-    private static string? GetProcessExePathSafe(uint pid)
-    {
-        IntPtr hProc = OpenProcess(ProcessQueryLimitedInformation, false, pid);
-        if (hProc == IntPtr.Zero) return null;
-        try
-        {
-            var sb = new StringBuilder(1024);
-            uint size = (uint)sb.Capacity;
-            if (QueryFullProcessImageName(hProc, 0, sb, ref size) && size > 0)
-            {
-                return sb.ToString();
-            }
-        }
-        catch
-        {
-        }
-        finally
-        {
-            CloseHandle(hProc);
-        }
-        return null;
-    }
-
     private readonly MMDeviceEnumerator _enumerator = new();
     private readonly EndpointNotificationClient _notificationClient;
     private readonly List<RenderEndpointEntry> _renderEndpoints = new();
@@ -316,7 +283,7 @@ public sealed class AudioService : IDisposable
             // resolve primeiro via sessionId / QueryFullProcessImageName e só tira snapshot
             // se o processo for um helper hospedado (ex: msedgewebview2 / steamwebhelper).
             var (parsedExe, parsedName) = ParseSessionIdentifier(sid);
-            string? exePath = !string.IsNullOrEmpty(parsedExe) ? parsedExe : GetProcessExePathSafe(pid);
+            string? exePath = !string.IsNullOrEmpty(parsedExe) ? parsedExe : OpenAppsService.GetProcessExePathSafe(pid);
             string? rawName = !string.IsNullOrEmpty(exePath)
                 ? Path.GetFileNameWithoutExtension(exePath)
                 : parsedName;
@@ -488,13 +455,14 @@ public sealed class AudioService : IDisposable
 
     public bool SetDefaultOutputDevice(string deviceId)
     {
+        object? rawPolicy = null;
         try
         {
             var clsid = new Guid("870af99c-171d-4f9e-af0d-e63df40c2bc9");
             var type = Type.GetTypeFromCLSID(clsid);
             if (type == null) return false;
-            var policy = Activator.CreateInstance(type) as IPolicyConfig;
-            if (policy == null) return false;
+            rawPolicy = Activator.CreateInstance(type);
+            if (rawPolicy is not IPolicyConfig policy) return false;
 
             policy.SetDefaultEndpoint(deviceId, 0); // eConsole
             policy.SetDefaultEndpoint(deviceId, 1); // eMultimedia
@@ -505,6 +473,13 @@ public sealed class AudioService : IDisposable
         catch
         {
             return false;
+        }
+        finally
+        {
+            if (rawPolicy != null)
+            {
+                try { Marshal.ReleaseComObject(rawPolicy); } catch { }
+            }
         }
     }
 
@@ -533,6 +508,7 @@ public sealed class AudioService : IDisposable
 
     public bool AreAllMicsMuted()
     {
+        if (_micCache.Count == 0) RefreshMicrophones();
         if (_micCache.Count == 0) return false;
         foreach (var dev in _micCache.Values)
         {
@@ -816,7 +792,7 @@ public sealed class AudioService : IDisposable
         string? sessionDisplayName,
         Dictionary<uint, ProcessSnapEntry> procSnapshot)
     {
-        string? exePath = GetProcessExePathSafe(pid);
+        string? exePath = OpenAppsService.GetProcessExePathSafe(pid);
         string? rawName = null;
 
         if (!string.IsNullOrEmpty(exePath))
@@ -1079,15 +1055,6 @@ public sealed class AudioService : IDisposable
         if (peak < 0.14f) return ("Baixo", System.Windows.Media.Color.FromRgb(251, 191, 36));
         if (peak <= 0.78f) return ("Ideal", System.Windows.Media.Color.FromRgb(52, 211, 153));
         return ("Alto!", System.Windows.Media.Color.FromRgb(248, 113, 113));
-    }
-
-    private static string FormatAppName(string raw)
-    {
-        string cleaned = raw.Trim();
-        if (cleaned.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
-            cleaned = cleaned[..^4];
-        if (string.IsNullOrEmpty(cleaned)) return "Aplicativo";
-        return char.ToUpperInvariant(cleaned[0]) + cleaned[1..];
     }
 
     public void Dispose()

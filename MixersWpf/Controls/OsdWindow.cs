@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
@@ -10,9 +11,19 @@ using Mixers.Services;
 
 namespace Mixers.Controls;
 
+public enum OsdTone
+{
+    Accent,
+    Success,
+    Audio,
+    Warning
+}
+
 /// <summary>
-/// Mini aviso flutuante (OSD) discreto e click-through no canto inferior direito
-/// que não rouba foco de jogos ou aplicativos em tela cheia.
+/// Sistema de notificações flutuantes (OSD) Windows 11 Fluent grafite:
+/// - 100% click-through e sem roubar foco (WS_EX_NOACTIVATE | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW pré-aplicado antes do 1º Show).
+/// - Suporta empilhamento de até 3 avisos simultâneos e atualização instantânea para eventos repetitivos (ex: scroll de volume).
+/// - Visível normalmente em jogos Janela Sem Borda; suprime apenas em Tela Cheia Exclusiva Direct3D (FSE) quando solicitado.
 /// </summary>
 public sealed class OsdWindow : Window
 {
@@ -20,6 +31,8 @@ public sealed class OsdWindow : Window
     private const int WsExTransparent = 0x00000020;
     private const int WsExToolWindow = 0x00000080;
     private const int WsExNoActivate = 0x08000000;
+    private const int QunsRunningD3DFullScreen = 3;
+    private const int MaxVisibleToasts = 3;
 
     [DllImport("user32.dll")]
     private static extern int GetWindowLong(IntPtr hwnd, int index);
@@ -27,10 +40,27 @@ public sealed class OsdWindow : Window
     [DllImport("user32.dll")]
     private static extern int SetWindowLong(IntPtr hwnd, int index, int newStyle);
 
-    private readonly Border _border;
-    private readonly TextBlock _iconText;
-    private readonly TextBlock _msgText;
-    private readonly DispatcherTimer _hideTimer;
+    [DllImport("shell32.dll")]
+    private static extern int SHQueryUserNotificationState(out int pquns);
+
+    private sealed class ToastEntry
+    {
+        public string GroupKey { get; init; } = "";
+        public required Border Card { get; init; }
+        public required TextBlock IconText { get; init; }
+        public required TextBlock TitleText { get; init; }
+        public TextBlock? SubtitleText { get; init; }
+        public required DispatcherTimer Timer { get; init; }
+        public bool IsClosing { get; set; }
+    }
+
+    private readonly StackPanel _toastStack;
+    private readonly List<ToastEntry> _activeToasts = new();
+
+    private SolidColorBrush _bgBrush;
+    private SolidColorBrush _accentBrush;
+
+    public bool NotificationsEnabled { get; set; } = true;
 
     public OsdWindow()
     {
@@ -41,91 +71,254 @@ public sealed class OsdWindow : Window
         ShowInTaskbar = false;
         ShowActivated = false;
         Focusable = false;
+        IsHitTestVisible = false;
         SizeToContent = SizeToContent.WidthAndHeight;
         ResizeMode = ResizeMode.NoResize;
 
-        _iconText = new TextBlock
+        _bgBrush = CreateFrozenBrush(Color.FromArgb(242, 22, 22, 26));
+        _accentBrush = CreateFrozenBrush(Color.FromRgb(0, 120, 212));
+
+        _toastStack = new StackPanel
         {
-            FontFamily = new FontFamily("Segoe MDL2 Assets"),
-            FontSize = 15,
-            Foreground = Brushes.White,
-            VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(0, 0, 8, 0)
+            Orientation = Orientation.Vertical,
+            HorizontalAlignment = HorizontalAlignment.Right
         };
 
-        _msgText = new TextBlock
+        Content = _toastStack;
+
+        SourceInitialized += (_, _) => ApplyNoActivateExStyle();
+
+        // Pré-cria o handle e aplica WS_EX_NOACTIVATE antes do 1º Show() para jamais roubar foco de jogos
+        try
         {
-            FontFamily = new FontFamily("Segoe UI"),
-            FontSize = 12.5,
-            FontWeight = FontWeights.SemiBold,
-            Foreground = Brushes.White,
-            MaxWidth = 260,
-            TextTrimming = TextTrimming.CharacterEllipsis,
-            VerticalAlignment = VerticalAlignment.Center
-        };
+            _ = new WindowInteropHelper(this).EnsureHandle();
+            ApplyNoActivateExStyle();
+        }
+        catch { }
+    }
 
-        var panel = new StackPanel { Orientation = Orientation.Horizontal };
-        panel.Children.Add(_iconText);
-        panel.Children.Add(_msgText);
+    private static SolidColorBrush CreateFrozenBrush(Color c)
+    {
+        var b = new SolidColorBrush(c);
+        b.Freeze();
+        return b;
+    }
 
-        _border = new Border
+    private void ApplyNoActivateExStyle()
+    {
+        IntPtr hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd == IntPtr.Zero) return;
+        int ex = GetWindowLong(hwnd, GwlExStyle);
+        SetWindowLong(hwnd, GwlExStyle, ex | WsExTransparent | WsExToolWindow | WsExNoActivate);
+    }
+
+    public static bool IsExclusiveDirect3DFullscreen()
+    {
+        try
         {
-            Background = new SolidColorBrush(Color.FromArgb(238, 22, 20, 32)),
-            BorderBrush = new SolidColorBrush(Color.FromArgb(200, 139, 92, 246)),
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(0),
-            Padding = new Thickness(14, 9, 14, 9),
-            Child = panel
-        };
-
-        Content = _border;
-
-        SourceInitialized += (_, _) =>
+            return SHQueryUserNotificationState(out int state) == 0 &&
+                   state == QunsRunningD3DFullScreen;
+        }
+        catch
         {
-            IntPtr hwnd = new WindowInteropHelper(this).Handle;
-            int ex = GetWindowLong(hwnd, GwlExStyle);
-            SetWindowLong(hwnd, GwlExStyle, ex | WsExTransparent | WsExToolWindow | WsExNoActivate);
-        };
-
-        _hideTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1450) };
-        _hideTimer.Tick += (_, _) =>
-        {
-            _hideTimer.Stop();
-            var fade = new DoubleAnimation(Opacity, 0, TimeSpan.FromMilliseconds(160));
-            fade.Completed += (_, _) =>
-            {
-                if (!_hideTimer.IsEnabled) Hide();
-            };
-            BeginAnimation(OpacityProperty, fade);
-        };
+            return false;
+        }
     }
 
     public void ApplyTheme(FluentThemePalette theme)
     {
-        var bg = new SolidColorBrush(Color.FromArgb(242, theme.HeaderBand.R, theme.HeaderBand.G, theme.HeaderBand.B));
-        bg.Freeze();
-        var bd = new SolidColorBrush(theme.Accent);
-        bd.Freeze();
-        _border.Background = bg;
-        _border.BorderBrush = bd;
+        _bgBrush = CreateFrozenBrush(Color.FromArgb(242, theme.HeaderBand.R, theme.HeaderBand.G, theme.HeaderBand.B));
+        _accentBrush = CreateFrozenBrush(theme.Accent);
     }
 
-    public void ShowMessage(string mdl2Glyph, string text)
+    public void ShowMessage(string mdl2Glyph, string text, string groupKey = "", bool suppressInExclusiveFullscreen = false)
     {
-        _hideTimer.Stop();
-        BeginAnimation(OpacityProperty, null);
+        OsdTone tone = mdl2Glyph switch
+        {
+            "\uF781" or "\uE74F" or "\uE7BA" => OsdTone.Warning,
+            "\uE7F6" => OsdTone.Audio,
+            "\uE720" or "\uE73E" => OsdTone.Success,
+            _ => OsdTone.Accent
+        };
+        ShowNotification(mdl2Glyph, text, subtitle: null, tone: tone, groupKey: groupKey, suppressInExclusiveFullscreen: suppressInExclusiveFullscreen);
+    }
 
-        _iconText.Text = mdl2Glyph;
-        _msgText.Text = text;
+    public void ShowNotification(
+        string mdl2Glyph,
+        string title,
+        string? subtitle = null,
+        OsdTone tone = OsdTone.Accent,
+        string groupKey = "",
+        bool suppressInExclusiveFullscreen = false)
+    {
+        if (!NotificationsEnabled || string.IsNullOrWhiteSpace(title))
+            return;
 
-        Opacity = 0.96;
-        Show();
+        if (suppressInExclusiveFullscreen && IsExclusiveDirect3DFullscreen())
+            return;
+
+        // Para eventos contínuos (como scroll de volume na bandeja), atualiza o card existente sem criar pilha
+        if (!string.IsNullOrEmpty(groupKey))
+        {
+            var existing = _activeToasts.Find(t => !t.IsClosing && t.GroupKey == groupKey);
+            if (existing != null)
+            {
+                existing.IconText.Text = mdl2Glyph;
+                existing.TitleText.Text = title;
+                if (existing.SubtitleText != null && subtitle != null)
+                    existing.SubtitleText.Text = subtitle;
+                existing.Timer.Stop();
+                existing.Timer.Start();
+                RepositionBottomRight();
+                return;
+            }
+        }
+
+        Color toneColor = tone switch
+        {
+            OsdTone.Success => Color.FromRgb(16, 185, 129),
+            OsdTone.Audio => Color.FromRgb(56, 189, 248),
+            OsdTone.Warning => Color.FromRgb(251, 191, 36),
+            _ => _accentBrush.Color
+        };
+        var stripeBrush = CreateFrozenBrush(toneColor);
+        var cardBorderBrush = CreateFrozenBrush(Color.FromArgb(64, 255, 255, 255));
+
+        var iconText = new TextBlock
+        {
+            Text = mdl2Glyph,
+            FontFamily = new FontFamily("Segoe MDL2 Assets"),
+            FontSize = 15,
+            Foreground = stripeBrush,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 10, 0)
+        };
+
+        var textStack = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        var titleText = new TextBlock
+        {
+            Text = title,
+            FontFamily = new FontFamily("Segoe UI"),
+            FontSize = 12.2,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = Brushes.White,
+            MaxWidth = 285,
+            TextTrimming = TextTrimming.CharacterEllipsis
+        };
+        textStack.Children.Add(titleText);
+
+        TextBlock? subText = null;
+        if (!string.IsNullOrWhiteSpace(subtitle))
+        {
+            subText = new TextBlock
+            {
+                Text = subtitle,
+                FontFamily = new FontFamily("Segoe UI"),
+                FontSize = 10.2,
+                Foreground = CreateFrozenBrush(Color.FromRgb(184, 184, 196)),
+                MaxWidth = 285,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                Margin = new Thickness(0, 1.5, 0, 0)
+            };
+            textStack.Children.Add(subText);
+        }
+
+        var innerGrid = new Grid();
+        innerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        innerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        innerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        var leftStripe = new Border
+        {
+            Width = 3,
+            CornerRadius = new CornerRadius(2),
+            Background = stripeBrush,
+            Margin = new Thickness(7, 2, 10, 2)
+        };
+        Grid.SetColumn(leftStripe, 0);
+        Grid.SetColumn(iconText, 1);
+        Grid.SetColumn(textStack, 2);
+        innerGrid.Children.Add(leftStripe);
+        innerGrid.Children.Add(iconText);
+        innerGrid.Children.Add(textStack);
+
+        var card = new Border
+        {
+            Background = _bgBrush,
+            BorderBrush = cardBorderBrush,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(0, 8, 13, 8),
+            Margin = new Thickness(0, 6, 0, 0),
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Opacity = 0,
+            Child = innerGrid
+        };
+
+        while (_activeToasts.Count >= MaxVisibleToasts)
+        {
+            RemoveToastImmediately(_activeToasts[0]);
+        }
+
+        int durationMs = string.IsNullOrWhiteSpace(subtitle) ? 1650 : 2400;
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(durationMs) };
+        var entry = new ToastEntry
+        {
+            GroupKey = groupKey,
+            Card = card,
+            IconText = iconText,
+            TitleText = titleText,
+            SubtitleText = subText,
+            Timer = timer
+        };
+        timer.Tick += (_, _) => DismissToast(entry);
+
+        _activeToasts.Add(entry);
+        _toastStack.Children.Add(card);
+
+        ApplyNoActivateExStyle();
+        if (!IsVisible) Show();
+        RepositionBottomRight();
+
+        var fadeIn = new DoubleAnimation(0, 0.97, TimeSpan.FromMilliseconds(130));
+        card.BeginAnimation(OpacityProperty, fadeIn);
+        timer.Start();
+    }
+
+    private void DismissToast(ToastEntry entry)
+    {
+        if (entry.IsClosing) return;
+        entry.IsClosing = true;
+        entry.Timer.Stop();
+
+        var fadeOut = new DoubleAnimation(entry.Card.Opacity, 0, TimeSpan.FromMilliseconds(160));
+        fadeOut.Completed += (_, _) => RemoveToastImmediately(entry);
+        entry.Card.BeginAnimation(OpacityProperty, fadeOut);
+    }
+
+    private void RemoveToastImmediately(ToastEntry entry)
+    {
+        entry.Timer.Stop();
+        _activeToasts.Remove(entry);
+        _toastStack.Children.Remove(entry.Card);
+
+        if (_activeToasts.Count == 0)
+        {
+            Hide();
+        }
+        else
+        {
+            RepositionBottomRight();
+        }
+    }
+
+    private void RepositionBottomRight()
+    {
         UpdateLayout();
-
         Rect workArea = SystemParameters.WorkArea;
-        Left = workArea.Right - ActualWidth - 14;
-        Top = workArea.Bottom - ActualHeight - 14;
-
-        _hideTimer.Start();
+        double w = ActualWidth > 0 ? ActualWidth : DesiredSize.Width;
+        double h = ActualHeight > 0 ? ActualHeight : DesiredSize.Height;
+        Left = workArea.Right - w - 14;
+        Top = workArea.Bottom - h - 14;
     }
 }

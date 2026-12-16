@@ -18,11 +18,11 @@ public sealed class VolumeSliderControl : FrameworkElement
     private bool _hovered;
     private bool _dragging;
 
-    private SolidColorBrush _accentBrush = CreateFrozen(Color.FromRgb(139, 92, 246));
-    private SolidColorBrush _accentHoverBrush = CreateFrozen(Color.FromRgb(167, 139, 250));
-    private SolidColorBrush _trackUnfilledBrush = CreateFrozen(Color.FromArgb(135, 165, 160, 190));
-    private SolidColorBrush _trackMutedBrush = CreateFrozen(Color.FromArgb(90, 130, 126, 150));
-    private SolidColorBrush _thumbMutedBrush = CreateFrozen(Color.FromRgb(115, 110, 138));
+    private SolidColorBrush _accentBrush = CreateFrozen(Color.FromRgb(0, 120, 212));
+    private SolidColorBrush _accentHoverBrush = CreateFrozen(Color.FromRgb(41, 146, 224));
+    private SolidColorBrush _trackUnfilledBrush = CreateFrozen(Color.FromArgb(120, 148, 148, 160));
+    private SolidColorBrush _trackMutedBrush = CreateFrozen(Color.FromArgb(85, 118, 118, 130));
+    private SolidColorBrush _thumbMutedBrush = CreateFrozen(Color.FromRgb(118, 118, 130));
     private SolidColorBrush _peakBrush = Brushes.White;
     private Color _peakColor = Colors.White;
 

@@ -226,20 +226,21 @@ public sealed class TrayService : IDisposable
         g.Clear(System.Drawing.Color.Transparent);
 
         float scale = s / 32f;
+        var sysAccent = WindowsThemeService.GetWindowsAccentColor();
         var borderCol = masterMuted
-            ? System.Drawing.Color.FromArgb(230, 220, 68, 80)
-            : System.Drawing.Color.FromArgb(225, 139, 92, 246);
+            ? System.Drawing.Color.FromArgb(235, 220, 68, 80)
+            : System.Drawing.Color.FromArgb(235, sysAccent.R, sysAccent.G, sysAccent.B);
 
-        using var bgBrush = new SolidBrush(System.Drawing.Color.FromArgb(245, 22, 20, 34));
+        using var bgBrush = new SolidBrush(System.Drawing.Color.FromArgb(245, 22, 22, 26));
         using var borderPen = new System.Drawing.Pen(borderCol, 1.8f * scale);
         g.FillEllipse(bgBrush, 2 * scale, 2 * scale, (s - 4 * scale), (s - 4 * scale));
         g.DrawEllipse(borderPen, 2 * scale, 2 * scale, (s - 4 * scale), (s - 4 * scale));
 
-        using var trackPen = new System.Drawing.Pen(System.Drawing.Color.FromArgb(140, 150, 145, 175), 2f * scale);
+        using var trackPen = new System.Drawing.Pen(System.Drawing.Color.FromArgb(140, 145, 145, 160), 2f * scale);
         using var activePen = new System.Drawing.Pen(
-            masterMuted ? System.Drawing.Color.FromArgb(180, 135, 130, 150) : System.Drawing.Color.FromArgb(255, 155, 115, 255),
+            masterMuted ? System.Drawing.Color.FromArgb(180, 130, 130, 142) : System.Drawing.Color.FromArgb(255, sysAccent.R, sysAccent.G, sysAccent.B),
             2f * scale);
-        using var knobBrush = new SolidBrush(masterMuted ? System.Drawing.Color.FromArgb(180, 175, 195) : System.Drawing.Color.White);
+        using var knobBrush = new SolidBrush(masterMuted ? System.Drawing.Color.FromArgb(180, 175, 190) : System.Drawing.Color.White);
 
         float[] xs = { 10f * scale, 16f * scale, 22f * scale };
         float[] ys = { 13f * scale, 19f * scale, 15f * scale };
@@ -268,6 +269,19 @@ public sealed class TrayService : IDisposable
         return bmp;
     }
 
+    public void RefreshAccentColors()
+    {
+        bool masterMuted = (_currentStateKey & 1) != 0;
+        bool micMuted = (_currentStateKey & 2) != 0;
+        var oldIcons = new List<Icon>(_iconCache.Values);
+        _iconCache.Clear();
+        _notifyIcon.Icon = GetOrCreateIcon(masterMuted, micMuted);
+        foreach (var ico in oldIcons)
+        {
+            try { ico.Dispose(); } catch { }
+        }
+    }
+
     private Icon GetOrCreateIcon(bool masterMuted, bool micMuted)
     {
         int key = (masterMuted ? 1 : 0) | (micMuted ? 2 : 0);
@@ -275,9 +289,17 @@ public sealed class TrayService : IDisposable
 
         using var bmp = RenderIconBitmap(masterMuted, micMuted, 32);
         IntPtr hIcon = bmp.GetHicon();
-        var ico = Icon.FromHandle(hIcon);
-        _iconCache[key] = ico;
-        return ico;
+        try
+        {
+            using var temp = Icon.FromHandle(hIcon);
+            var ownedClone = (Icon)temp.Clone();
+            _iconCache[key] = ownedClone;
+            return ownedClone;
+        }
+        finally
+        {
+            DestroyIcon(hIcon);
+        }
     }
 
     public void Dispose()

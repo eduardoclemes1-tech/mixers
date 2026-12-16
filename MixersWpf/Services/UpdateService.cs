@@ -71,6 +71,7 @@ public static class UpdateService
         using var req = new HttpRequestMessage(HttpMethod.Get, ApiLatestUrl);
         req.Headers.Accept.ParseAdd("application/vnd.github+json");
         req.Headers.Add("X-GitHub-Api-Version", "2022-11-28");
+        req.Headers.CacheControl = new System.Net.Http.Headers.CacheControlHeaderValue { NoCache = true };
 
         using var resp = await client.SendAsync(req);
         if (!resp.IsSuccessStatusCode)
@@ -118,7 +119,9 @@ public static class UpdateService
     private static async Task<UpdateInfo?> CheckViaWebRedirectAsync()
     {
         using var client = CreateClient(allowAutoRedirect: false, timeout: TimeSpan.FromSeconds(10));
-        using var req = new HttpRequestMessage(HttpMethod.Head, WebLatestUrl);
+        string cacheBustUrl = $"{WebLatestUrl}?t={DateTimeOffset.UtcNow.ToUnixTimeSeconds()}";
+        using var req = new HttpRequestMessage(HttpMethod.Head, cacheBustUrl);
+        req.Headers.CacheControl = new System.Net.Http.Headers.CacheControlHeaderValue { NoCache = true };
         using var resp = await client.SendAsync(req);
 
         string finalUrl = "";
@@ -185,6 +188,13 @@ public static class UpdateService
             }
         }
 
+        // Valida integridade básica do binário PE ("MZ" + tamanho mínimo) antes de substituir o executável atual
+        if (!IsValidWindowsExecutable(newExe))
+        {
+            try { File.Delete(newExe); } catch { }
+            throw new InvalidDataException("O arquivo baixado parece corrompido ou incompleto.");
+        }
+
         string batPath = Path.Combine(Path.GetTempPath(), "mixers_auto_update.bat");
         string bat =
             "@echo off\r\n" +
@@ -213,6 +223,23 @@ public static class UpdateService
             UseShellExecute = false
         });
         return true;
+    }
+
+    private static bool IsValidWindowsExecutable(string filePath)
+    {
+        try
+        {
+            var fi = new FileInfo(filePath);
+            if (!fi.Exists || fi.Length < 512 * 1024) return false;
+            using var fs = File.OpenRead(filePath);
+            int b0 = fs.ReadByte();
+            int b1 = fs.ReadByte();
+            return b0 == 0x4D && b1 == 0x5A; // Cabeçalho PE "MZ"
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     private static bool IsNewer(string latest, string current)

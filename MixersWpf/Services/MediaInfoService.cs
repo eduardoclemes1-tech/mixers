@@ -55,7 +55,4 @@ public static class MediaInfoService
             return new MediaStateInfo("", false);
         }
     }
-
-    public static async Task<string> GetCurrentMediaTitleAsync()
-        => (await GetCurrentMediaStateAsync()).Title;
 }

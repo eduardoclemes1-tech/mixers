@@ -3,8 +3,8 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:controls="clr-namespace:Mixers.Controls"
         Title="Mixers"
-        Width="356"
-        Height="400"
+        Width="372"
+        Height="430"
         WindowStyle="None"
         AllowsTransparency="True"
         Background="Transparent"
@@ -35,8 +35,8 @@
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
-                <!-- Faixa Master (tingida com a cor do Windows) -->
-                <Border x:Name="MasterBand" Grid.Row="0" Padding="14,10,12,10">
+                <!-- Cabeçalho Windows 11 Fluent Grafite (idêntico ao Zefir) -->
+                <Border x:Name="MasterBand" Grid.Row="0" Padding="14,10,12,10" BorderBrush="#18FFFFFF" BorderThickness="0,0,0,1">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
@@ -49,53 +49,66 @@
                             <ColumnDefinition Width="38"/>
                         </Grid.ColumnDefinitions>
 
-                        <!-- Cabeçalho: Seletor de Saída + Engrenagem + Ocultar -->
-                        <Grid Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="3" Margin="0,0,0,6">
+                        <!-- Linha Superior: Emblema Mixers + Seletor de Saída + Ajustes/Ocultar -->
+                        <Grid Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="3" Margin="0,0,0,7">
                             <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
 
+                            <Border Grid.Column="0"
+                                    Width="18" Height="18"
+                                    CornerRadius="5"
+                                    Background="{DynamicResource AccentSoftBrush}"
+                                    BorderBrush="{DynamicResource AccentBorderBrush}"
+                                    BorderThickness="1"
+                                    Margin="0,0,7,0"
+                                    VerticalAlignment="Center">
+                                <TextBlock Text="&#xE9E9;" FontFamily="Segoe MDL2 Assets" FontSize="10" Foreground="{DynamicResource AccentTextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+
                             <Button x:Name="DeviceSwitchBtn"
-                                    Grid.Column="0"
+                                    Grid.Column="1"
                                     Style="{StaticResource IconButtonStyle}"
                                     HorizontalAlignment="Left"
-                                    Padding="4,2,6,2"
-                                    Margin="-4,0,6,0"
+                                    Padding="5,2.5,7,2.5"
+                                    Margin="-2,0,6,0"
                                     ToolTip="Clique para trocar o dispositivo de saída"
                                     Click="DeviceSwitchBtn_Click">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock x:Name="DeviceNameText"
                                                Text="Alto-falantes"
-                                               Foreground="#F4F4F8"
+                                               Foreground="#F2F2F5"
                                                FontFamily="Segoe UI"
                                                FontSize="12.5"
-                                               MaxWidth="240"
+                                               FontWeight="SemiBold"
+                                               MaxWidth="228"
                                                TextTrimming="CharacterEllipsis"
                                                VerticalAlignment="Center"/>
                                     <TextBlock Text="&#xE70D;"
                                                FontFamily="Segoe MDL2 Assets"
                                                FontSize="9"
-                                               Foreground="#C8C4D8"
-                                               Margin="5,2,0,0"
+                                               Foreground="#9A9AA6"
+                                               Margin="5,1.5,0,0"
                                                VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
 
-                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                                 <Button x:Name="SettingsBtn"
                                         Style="{StaticResource IconButtonStyle}"
-                                        Width="24" Height="24"
+                                        Width="26" Height="24"
                                         Margin="0,0,2,0"
                                         ToolTip="Ajustes"
                                         Click="SettingsBtn_Click">
-                                    <TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="12" Foreground="#D4D0E6"/>
+                                    <TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="12" Foreground="#C8C8D4"/>
                                 </Button>
                                 <Button Style="{StaticResource IconButtonStyle}"
                                         Width="24" Height="24"
-                                        ToolTip="Ocultar"
+                                        ToolTip="Ocultar (Esc)"
                                         Click="HideBtn_Click">
-                                    <TextBlock Text="&#xE70D;" FontFamily="Segoe MDL2 Assets" FontSize="11" Foreground="#D4D0E6"/>
+                                    <TextBlock Text="&#xE70D;" FontFamily="Segoe MDL2 Assets" FontSize="11" Foreground="#C8C8D4"/>
                                 </Button>
                             </StackPanel>
                         </Grid>
@@ -110,8 +123,8 @@
                             <TextBlock x:Name="MasterMuteGlyph"
                                        Text="&#xE767;"
                                        FontFamily="Segoe MDL2 Assets"
-                                       FontSize="18"
-                                       Foreground="#F4F4F8"/>
+                                       FontSize="17"
+                                       Foreground="#F2F2F5"/>
                         </Button>
 
                         <controls:VolumeSliderControl x:Name="MasterSlider"
@@ -122,37 +135,45 @@
                         <TextBlock x:Name="MasterPercentText"
                                    Grid.Row="1" Grid.Column="2"
                                    Text="100"
-                                   Foreground="#F4F4F8"
+                                   Foreground="#F2F2F5"
                                    FontFamily="Segoe UI"
-                                   FontSize="17"
+                                   FontSize="16"
+                                   FontWeight="SemiBold"
                                    HorizontalAlignment="Right"
                                    VerticalAlignment="Center"/>
 
-                        <!-- Mini Controle de Mídia discreto (Artista — Música + ⏮ ⏯ ⏭) -->
-                        <StackPanel x:Name="MediaBar"
-                                    Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="3"
-                                    Margin="0,5,0,-2">
-                            <TextBlock x:Name="MediaTitleText"
-                                       Text=""
-                                       Visibility="Collapsed"
-                                       Foreground="#CCC6E0"
-                                       FontFamily="Segoe UI"
-                                       FontSize="10.5"
-                                       TextAlignment="Center"
-                                       TextTrimming="CharacterEllipsis"
-                                       Margin="6,0,6,2"/>
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                <Button Style="{StaticResource IconButtonStyle}" Width="30" Height="22" Margin="4,0" ToolTip="Faixa anterior" Click="MediaPrevBtn_Click">
-                                    <TextBlock Text="&#xE892;" FontFamily="Segoe MDL2 Assets" FontSize="11" Foreground="#DCD8EE"/>
-                                </Button>
-                                <Button x:Name="MediaPlayPauseBtn" Style="{StaticResource IconButtonStyle}" Width="34" Height="22" Margin="4,0" ToolTip="Tocar / Pausar" Click="MediaPlayPauseBtn_Click">
-                                    <TextBlock x:Name="MediaPlayPauseGlyph" Text="&#xE768;" FontFamily="Segoe MDL2 Assets" FontSize="11" Foreground="#F4F4F8"/>
-                                </Button>
-                                <Button Style="{StaticResource IconButtonStyle}" Width="30" Height="22" Margin="4,0" ToolTip="Próxima faixa" Click="MediaNextBtn_Click">
-                                    <TextBlock Text="&#xE893;" FontFamily="Segoe MDL2 Assets" FontSize="11" Foreground="#DCD8EE"/>
-                                </Button>
+                        <!-- Mini Controle de Mídia em Subcard Grafite Limpo -->
+                        <Border x:Name="MediaBar"
+                                Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="3"
+                                Background="{DynamicResource SurfaceSubCardBrush}"
+                                BorderBrush="{DynamicResource SurfaceBorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="8"
+                                Padding="8,4"
+                                Margin="0,7,0,0">
+                            <StackPanel>
+                                <TextBlock x:Name="MediaTitleText"
+                                           Text=""
+                                           Visibility="Collapsed"
+                                           Foreground="#B8B8C4"
+                                           FontFamily="Segoe UI"
+                                           FontSize="10.2"
+                                           TextAlignment="Center"
+                                           TextTrimming="CharacterEllipsis"
+                                           Margin="4,0,4,2"/>
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                    <Button Style="{StaticResource IconButtonStyle}" Width="30" Height="22" Margin="4,0" ToolTip="Faixa anterior" Click="MediaPrevBtn_Click">
+                                        <TextBlock Text="&#xE892;" FontFamily="Segoe MDL2 Assets" FontSize="11" Foreground="#C8C8D4"/>
+                                    </Button>
+                                    <Button x:Name="MediaPlayPauseBtn" Style="{StaticResource IconButtonStyle}" Width="34" Height="22" Margin="4,0" ToolTip="Tocar / Pausar" Click="MediaPlayPauseBtn_Click">
+                                        <TextBlock x:Name="MediaPlayPauseGlyph" Text="&#xE768;" FontFamily="Segoe MDL2 Assets" FontSize="11.5" Foreground="#F2F2F5"/>
+                                    </Button>
+                                    <Button Style="{StaticResource IconButtonStyle}" Width="30" Height="22" Margin="4,0" ToolTip="Próxima faixa" Click="MediaNextBtn_Click">
+                                        <TextBlock Text="&#xE893;" FontFamily="Segoe MDL2 Assets" FontSize="11" Foreground="#C8C8D4"/>
+                                    </Button>
+                                </StackPanel>
                             </StackPanel>
-                        </StackPanel>
+                        </Border>
                     </Grid>
                 </Border>
 
@@ -160,9 +181,9 @@
                 <Border x:Name="OutputDevicesBand"
                         Grid.Row="1"
                         Visibility="Collapsed"
-                        Background="#DD141220"
-                        BorderBrush="#33FFFFFF"
-                        BorderThickness="0,1,0,1"
+                        Background="{DynamicResource SurfaceSubCardBrush}"
+                        BorderBrush="#22FFFFFF"
+                        BorderThickness="0,0,0,1"
                         Padding="8,6">
                     <StackPanel x:Name="OutputDevicesPanel"/>
                 </Border>
@@ -171,7 +192,9 @@
                 <Border x:Name="UpdateBanner"
                         Grid.Row="2"
                         Visibility="Collapsed"
-                        Background="#CC1E1A33"
+                        Background="{DynamicResource AccentSoftBrush}"
+                        BorderBrush="{DynamicResource AccentBorderBrush}"
+                        BorderThickness="0,0,0,1"
                         Padding="14,6,12,6">
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -180,9 +203,9 @@
                         </Grid.ColumnDefinitions>
                         <TextBlock x:Name="UpdateBannerText"
                                    Text="Nova versão disponível!"
-                                   Foreground="#F4F4F8"
+                                   Foreground="#F2F2F5"
                                    FontFamily="Segoe UI"
-                                   FontSize="11.5"
+                                   FontSize="11.2"
                                    FontWeight="SemiBold"
                                    VerticalAlignment="Center"/>
                         <Button x:Name="UpdateNowBtn"
@@ -190,6 +213,8 @@
                                 Content="Atualizar"
                                 Style="{StaticResource PillButtonStyle}"
                                 Background="{DynamicResource AccentBrush}"
+                                Foreground="{DynamicResource AccentOnFillBrush}"
+                                BorderThickness="0"
                                 FontWeight="SemiBold"
                                 Click="UpdateNowBtn_Click"/>
                     </Grid>
@@ -200,42 +225,52 @@
                     <ScrollViewer x:Name="AppsScrollViewer"
                                   VerticalScrollBarVisibility="Auto"
                                   HorizontalScrollBarVisibility="Disabled"
-                                  Padding="0,4,0,4">
+                                  Padding="0,5,0,5">
                         <StackPanel x:Name="AppsPanel"/>
                     </ScrollViewer>
                 </Border>
 
-                <!-- Faixa de Microfones -->
-                <Border x:Name="MicsHeaderBand" Grid.Row="4" Padding="14,7,12,7" Cursor="Hand" MouseLeftButtonDown="MicsHeader_Click">
+                <!-- Faixa de Microfones (Cabeçalho Retrátil estilo Accordion do Zefir) -->
+                <Border x:Name="MicsHeaderBand" Grid.Row="4" Padding="14,8,12,8" BorderBrush="#18FFFFFF" BorderThickness="0,1,0,0" Cursor="Hand" MouseLeftButtonDown="MicsHeader_Click">
                     <Grid>
                         <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
 
-                        <TextBlock Text="Microfones"
-                                   Foreground="#F4F4F8"
-                                   FontFamily="Segoe UI"
-                                   FontSize="12.5"
+                        <TextBlock Grid.Column="0"
+                                   Text="&#xE720;"
+                                   FontFamily="Segoe MDL2 Assets"
+                                   FontSize="11.5"
+                                   Foreground="{DynamicResource AccentTextBrush}"
                                    VerticalAlignment="Center"
-                                   Margin="2,0,0,0"/>
+                                   Margin="0,0,7,0"/>
+
+                        <TextBlock Grid.Column="1"
+                                   Text="Microfones"
+                                   Foreground="#F2F2F5"
+                                   FontFamily="Segoe UI"
+                                   FontSize="11.8"
+                                   FontWeight="SemiBold"
+                                   VerticalAlignment="Center"/>
 
                         <Button x:Name="MicTestBtn"
-                                Grid.Column="1"
+                                Grid.Column="2"
                                 Content="Testar"
                                 Style="{StaticResource PillButtonStyle}"
-                                Margin="0,0,6,0"
-                                Padding="8,2"
-                                FontSize="10.5"
+                                Margin="0,0,8,0"
+                                Padding="9,2.5"
+                                FontSize="10"
                                 Click="MicTestBtn_Click"/>
 
                         <TextBlock x:Name="MicsChevron"
-                                   Grid.Column="2"
+                                   Grid.Column="3"
                                    Text="&#xE70D;"
                                    FontFamily="Segoe MDL2 Assets"
-                                   FontSize="11"
-                                   Foreground="#D4D0E6"
+                                   FontSize="10"
+                                   Foreground="#9A9AA6"
                                    VerticalAlignment="Center"/>
                     </Grid>
                 </Border>
@@ -248,7 +283,7 @@
                 </Border>
             </Grid>
 
-            <!-- ==================== VIEW 2: AJUSTES ==================== -->
+            <!-- ==================== VIEW 2: AJUSTES (ESTILO ZEFIR v3.3) ==================== -->
             <Grid x:Name="SettingsView" Visibility="Collapsed">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
@@ -256,7 +291,7 @@
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
-                <Border x:Name="SettingsHeaderBand" Grid.Row="0" Padding="10,9,14,9">
+                <Border x:Name="SettingsHeaderBand" Grid.Row="0" Padding="10,9,14,9" BorderBrush="#18FFFFFF" BorderThickness="0,0,0,1">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto"/>
@@ -268,12 +303,12 @@
                                 Width="28" Height="26"
                                 Margin="0,0,6,0"
                                 Click="BackToMixerBtn_Click">
-                            <TextBlock Text="&#xE72B;" FontFamily="Segoe MDL2 Assets" FontSize="12" Foreground="#F4F4F8"/>
+                            <TextBlock Text="&#xE72B;" FontFamily="Segoe MDL2 Assets" FontSize="12" Foreground="#F2F2F5"/>
                         </Button>
 
                         <TextBlock Grid.Column="1"
                                    Text="Ajustes"
-                                   Foreground="#F4F4F8"
+                                   Foreground="#F2F2F5"
                                    FontFamily="Segoe UI"
                                    FontSize="13.5"
                                    FontWeight="SemiBold"
@@ -281,95 +316,169 @@
 
                         <TextBlock x:Name="VersionBadgeText"
                                    Grid.Column="2"
-                                   Text="v2.0.0"
-                                   Foreground="#C8C4D8"
+                                   Text="v3.0.0"
+                                   Foreground="#9A9AA6"
                                    FontFamily="Segoe UI"
-                                   FontSize="11"
+                                   FontSize="10.8"
                                    VerticalAlignment="Center"/>
                     </Grid>
                 </Border>
 
-                <Border x:Name="SettingsBodyBand" Grid.Row="1" Padding="16,12,16,10">
+                <Border x:Name="SettingsBodyBand" Grid.Row="1" Padding="12,10,12,10">
                     <ScrollViewer VerticalScrollBarVisibility="Hidden"
                                   HorizontalScrollBarVisibility="Disabled">
                         <StackPanel>
-                            <!-- Opacidade -->
-                            <Grid Margin="0,0,0,12">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto"/>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="38"/>
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="Opacidade" Foreground="#B4B0C4" FontFamily="Segoe UI" FontSize="12" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                                <controls:VolumeSliderControl x:Name="OpacitySlider" Grid.Column="1" VerticalAlignment="Center"/>
-                                <TextBlock x:Name="OpacityPercentText" Grid.Column="2" Text="90%" Foreground="#F4F4F8" FontFamily="Segoe UI" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center"/>
-                            </Grid>
+                            <!-- Card 1: Aparência & Janela -->
+                            <Border Background="{DynamicResource SurfaceCardBrush}" BorderBrush="{DynamicResource SurfaceBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,9">
+                                <StackPanel>
+                                    <TextBlock Text="Aparência &amp; Janela" Foreground="#F2F2F5" FontFamily="Segoe UI" FontSize="11.2" FontWeight="SemiBold" Margin="0,0,0,8"/>
 
-                            <!-- Switches -->
-                            <CheckBox x:Name="TransparentGlassCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Fundo transparente (vidro Acrylic)" Margin="0,0,0,9" Click="TransparentGlassCheck_Click"/>
-                            <CheckBox x:Name="ShowInTaskbarCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Mostrar na barra de tarefas" Margin="0,0,0,9" Click="ShowInTaskbarCheck_Click"/>
-                            <CheckBox x:Name="AnimationsCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Animações suaves" Margin="0,0,0,9" Click="AnimationsCheck_Click"/>
-                            <CheckBox x:Name="MediaControlsCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Mini controle de mídia (⏮ ⏯ ⏭)" Margin="0,0,0,9" Click="MediaControlsCheck_Click"/>
-                            <CheckBox x:Name="ShowAllOpenAppsCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Mostrar todos os apps abertos" Margin="0,0,0,9" Click="ShowAllOpenAppsCheck_Click"/>
-                            <CheckBox x:Name="OnlyActiveCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Mostrar só apps tocando agora" Margin="0,0,0,9" Click="OnlyActiveCheck_Click"/>
-                            <CheckBox x:Name="RememberVolCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Lembrar volume por aplicativo" Margin="0,0,0,9" Click="RememberVolCheck_Click"/>
-                            <CheckBox x:Name="AutoDuckCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Modo Call (baixar música em chamada)" Margin="0,0,0,9" Click="AutoDuckCheck_Click"/>
-                            <CheckBox x:Name="SyncZefirCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Sincronizar com Zefir (baixar mídia ao jogar)" ToolTip="Opcional: quando o Zefir ativar o Modo Game, reduz navegadores/Spotify e restaura ao sair. O Mixers continua 100% independente." Margin="0,0,0,9" Click="SyncZefirCheck_Click"/>
-                            <CheckBox x:Name="AutostartCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Iniciar com o Windows" Margin="0,0,0,9" Click="AutostartCheck_Click"/>
-                            <CheckBox x:Name="PinCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Fixar painel na tela" Margin="0,0,0,14" Click="PinCheck_Click"/>
+                                    <Grid Margin="0,0,0,10">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="38"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="Opacidade" Foreground="#9A9AA6" FontFamily="Segoe UI" FontSize="11.2" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                        <controls:VolumeSliderControl x:Name="OpacitySlider" Grid.Column="1" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="OpacityPercentText" Grid.Column="2" Text="94%" Foreground="#F2F2F5" FontFamily="Segoe UI" FontSize="11.2" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                    </Grid>
 
-                            <!-- Atalho 1: Abrir / Ocultar -->
-                            <TextBlock Text="Atalho: Abrir / ocultar Mixers" Foreground="#A8A4B8" FontFamily="Segoe UI" FontSize="11" Margin="0,0,0,4"/>
-                            <Grid Margin="0,0,0,10">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <Button x:Name="OpenHotkeyBtn" Grid.Column="0" Content="Ctrl+Alt+M" Style="{StaticResource PillButtonStyle}" Height="28" FontSize="11.5" FontWeight="SemiBold" Click="OpenHotkeyBtn_Click"/>
-                                <Button Grid.Column="1" Style="{StaticResource IconButtonStyle}" Width="28" Height="28" Margin="6,0,0,0" ToolTip="Desativar" Click="ClearOpenHotkeyBtn_Click">
-                                    <TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="11" Foreground="#A8A4B8"/>
-                                </Button>
-                            </Grid>
+                                    <CheckBox x:Name="TransparentGlassCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Fundo transparente (vidro Fluent)" Margin="0,0,0,8" Click="TransparentGlassCheck_Click"/>
+                                    <CheckBox x:Name="AnimationsCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Animações suaves" Margin="0,0,0,8" Click="AnimationsCheck_Click"/>
+                                    <CheckBox x:Name="ShowOsdCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Notificações flutuantes na tela (OSD)" Margin="0,0,0,8" Click="ShowOsdCheck_Click"/>
+                                    <CheckBox x:Name="ShowInTaskbarCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Mostrar na barra de tarefas" Margin="0,0,0,8" Click="ShowInTaskbarCheck_Click"/>
+                                    <CheckBox x:Name="AutostartCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Iniciar com o Windows" Margin="0,0,0,8" Click="AutostartCheck_Click"/>
+                                    <CheckBox x:Name="PinCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Fixar painel na tela" Click="PinCheck_Click"/>
+                                </StackPanel>
+                            </Border>
 
-                            <!-- Atalho 2: Mutar Microfone -->
-                            <TextBlock Text="Atalho: Mutar / desmutar microfone" Foreground="#A8A4B8" FontFamily="Segoe UI" FontSize="11" Margin="0,0,0,4"/>
-                            <Grid Margin="0,0,0,10">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <Button x:Name="MicHotkeyBtn" Grid.Column="0" Content="Clique para definir" Style="{StaticResource PillButtonStyle}" Height="28" FontSize="11.5" FontWeight="SemiBold" Click="MicHotkeyBtn_Click"/>
-                                <Button Grid.Column="1" Style="{StaticResource IconButtonStyle}" Width="28" Height="28" Margin="6,0,0,0" ToolTip="Desativar" Click="ClearMicHotkeyBtn_Click">
-                                    <TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="11" Foreground="#A8A4B8"/>
-                                </Button>
-                            </Grid>
+                            <!-- Card 2: Áudio, Mídia & Automação -->
+                            <Border Background="{DynamicResource SurfaceCardBrush}" BorderBrush="{DynamicResource SurfaceBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,9">
+                                <StackPanel>
+                                    <TextBlock Text="Áudio, Mídia &amp; Automação" Foreground="#F2F2F5" FontFamily="Segoe UI" FontSize="11.2" FontWeight="SemiBold" Margin="0,0,0,8"/>
 
-                            <!-- Atalho 3: Alternar saída Fone <-> Caixa -->
-                            <TextBlock Text="Atalho: Alternar saída de áudio" Foreground="#A8A4B8" FontFamily="Segoe UI" FontSize="11" Margin="0,0,0,4"/>
-                            <Grid Margin="0,0,0,10">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <Button x:Name="CycleOutputHotkeyBtn" Grid.Column="0" Content="Clique para definir" Style="{StaticResource PillButtonStyle}" Height="28" FontSize="11.5" FontWeight="SemiBold" Click="CycleOutputHotkeyBtn_Click"/>
-                                <Button Grid.Column="1" Style="{StaticResource IconButtonStyle}" Width="28" Height="28" Margin="6,0,0,0" ToolTip="Desativar" Click="ClearCycleOutputHotkeyBtn_Click">
-                                    <TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="11" Foreground="#A8A4B8"/>
-                                </Button>
-                            </Grid>
+                                    <CheckBox x:Name="MediaControlsCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Mini controle de mídia" Margin="0,0,0,8" Click="MediaControlsCheck_Click"/>
+                                    <CheckBox x:Name="ShowAllOpenAppsCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Mostrar todos os apps abertos" Margin="0,0,0,8" Click="ShowAllOpenAppsCheck_Click"/>
+                                    <CheckBox x:Name="OnlyActiveCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Mostrar só apps tocando agora" Margin="0,0,0,8" Click="OnlyActiveCheck_Click"/>
+                                    <CheckBox x:Name="RememberVolCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Lembrar volume por aplicativo" Margin="0,0,0,8" Click="RememberVolCheck_Click"/>
+                                    <CheckBox x:Name="AutoDuckCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Modo Call (baixar música em chamada)" Margin="0,0,0,8" Click="AutoDuckCheck_Click"/>
+                                    <CheckBox x:Name="SyncZefirCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Sincronizar com Zefir (abaixar mídia ao jogar)" ToolTip="Opcional: quando o Zefir ativar o Modo Game, reduz navegadores/Spotify e restaura ao sair. O Mixers continua 100% independente." Click="SyncZefirCheck_Click"/>
 
-                            <Button x:Name="RestoreHiddenBtn"
-                                    Content="Restaurar apps ocultos (0)"
-                                    Visibility="Collapsed"
-                                    Style="{StaticResource PillButtonStyle}"
-                                    Height="26"
-                                    Margin="0,2,0,6"
-                                    Click="RestoreHiddenBtn_Click"/>
+                                    <Button x:Name="RestoreHiddenBtn"
+                                            Content="Restaurar apps ocultos (0)"
+                                            Visibility="Collapsed"
+                                            Style="{StaticResource PillButtonStyle}"
+                                            Height="27"
+                                            Margin="0,9,0,0"
+                                            Click="RestoreHiddenBtn_Click"/>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Card 3: Atalhos Globais -->
+                            <Border Background="{DynamicResource SurfaceCardBrush}" BorderBrush="{DynamicResource SurfaceBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,9">
+                                <StackPanel>
+                                    <TextBlock Text="Atalhos Globais" Foreground="#F2F2F5" FontFamily="Segoe UI" FontSize="11.2" FontWeight="SemiBold" Margin="0,0,0,8"/>
+
+                                    <TextBlock Text="Abrir / ocultar Mixers" Foreground="#9A9AA6" FontFamily="Segoe UI" FontSize="10.2" Margin="0,0,0,4"/>
+                                    <Grid Margin="0,0,0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Button x:Name="OpenHotkeyBtn" Grid.Column="0" Content="Ctrl+Alt+M" Style="{StaticResource PillButtonStyle}" Height="28" FontSize="11" FontWeight="SemiBold" Click="OpenHotkeyBtn_Click"/>
+                                        <Button Grid.Column="1" Style="{StaticResource IconButtonStyle}" Width="28" Height="28" Margin="5,0,0,0" ToolTip="Desativar" Click="ClearOpenHotkeyBtn_Click">
+                                            <TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="10.5" Foreground="#9A9AA6"/>
+                                        </Button>
+                                    </Grid>
+
+                                    <TextBlock Text="Mutar / desmutar microfone" Foreground="#9A9AA6" FontFamily="Segoe UI" FontSize="10.2" Margin="0,0,0,4"/>
+                                    <Grid Margin="0,0,0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Button x:Name="MicHotkeyBtn" Grid.Column="0" Content="Clique para definir" Style="{StaticResource PillButtonStyle}" Height="28" FontSize="11" FontWeight="SemiBold" Click="MicHotkeyBtn_Click"/>
+                                        <Button Grid.Column="1" Style="{StaticResource IconButtonStyle}" Width="28" Height="28" Margin="5,0,0,0" ToolTip="Desativar" Click="ClearMicHotkeyBtn_Click">
+                                            <TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="10.5" Foreground="#9A9AA6"/>
+                                        </Button>
+                                    </Grid>
+
+                                    <TextBlock Text="Alternar saída de áudio (Fone ↔ Caixa)" Foreground="#9A9AA6" FontFamily="Segoe UI" FontSize="10.2" Margin="0,0,0,4"/>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Button x:Name="CycleOutputHotkeyBtn" Grid.Column="0" Content="Clique para definir" Style="{StaticResource PillButtonStyle}" Height="28" FontSize="11" FontWeight="SemiBold" Click="CycleOutputHotkeyBtn_Click"/>
+                                        <Button Grid.Column="1" Style="{StaticResource IconButtonStyle}" Width="28" Height="28" Margin="5,0,0,0" ToolTip="Desativar" Click="ClearCycleOutputHotkeyBtn_Click">
+                                            <TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="10.5" Foreground="#9A9AA6"/>
+                                        </Button>
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Card 4: Instalação no Windows (Menu Iniciar, Área de Trabalho & Painel de Controle) -->
+                            <Border Background="{DynamicResource SurfaceCardBrush}" BorderBrush="{DynamicResource SurfaceBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,4">
+                                <StackPanel>
+                                    <Grid Margin="0,0,0,4">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <TextBlock Text="&#xE896;" FontFamily="Segoe MDL2 Assets" FontSize="11.5" Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                            <TextBlock Text="Instalação no Windows"
+                                                       Foreground="#F2F2F5"
+                                                       FontFamily="Segoe UI"
+                                                       FontSize="11.2"
+                                                       FontWeight="SemiBold"
+                                                       VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                        <TextBlock x:Name="InstallModeBadgeText"
+                                                   Grid.Column="1"
+                                                   Text="Portátil"
+                                                   Foreground="#9A9AA6"
+                                                   FontFamily="Segoe UI"
+                                                   FontSize="9.2"
+                                                   FontWeight="SemiBold"
+                                                   VerticalAlignment="Center"/>
+                                    </Grid>
+                                    <TextBlock x:Name="InstallStatusDetailText"
+                                               Text="Instale o Mixers no Menu Iniciar, Área de Trabalho e Painel de Controle (Programas e Recursos) sem precisar de Admin."
+                                               Foreground="#9A9AA6"
+                                               FontFamily="Segoe UI"
+                                               FontSize="9.4"
+                                               TextWrapping="Wrap"
+                                               Margin="0,0,0,8"/>
+                                    <UniformGrid Columns="2">
+                                        <Button x:Name="InstallWindowsBtn"
+                                                Content="Instalar no Windows"
+                                                Style="{StaticResource PillButtonStyle}"
+                                                Background="{DynamicResource AccentBrush}"
+                                                Foreground="{DynamicResource AccentOnFillBrush}"
+                                                BorderThickness="0"
+                                                Height="28"
+                                                FontSize="9.8"
+                                                FontWeight="SemiBold"
+                                                Margin="0,0,4,0"
+                                                Click="InstallWindowsBtn_Click"/>
+                                        <Button x:Name="UninstallWindowsBtn"
+                                                Content="Atalho Área Trab."
+                                                Style="{StaticResource PillButtonStyle}"
+                                                Height="28"
+                                                FontSize="9.8"
+                                                Margin="4,0,0,0"
+                                                Click="UninstallOrShortcutBtn_Click"/>
+                                    </UniformGrid>
+                                </StackPanel>
+                            </Border>
                         </StackPanel>
                     </ScrollViewer>
                 </Border>
 
                 <!-- Rodapé Ajustes -->
-                <Border x:Name="SettingsFooterBand" Grid.Row="2" Padding="14,8,12,8">
+                <Border x:Name="SettingsFooterBand" Grid.Row="2" Padding="14,8,12,8" BorderBrush="#18FFFFFF" BorderThickness="0,1,0,0">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
@@ -377,16 +486,66 @@
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <TextBlock x:Name="StatusText"
-                                   Text="Mixers v2.0.0"
-                                   Foreground="#A8A4B8"
+                                   Text="Mixers v3.0.0"
+                                   Foreground="#9A9AA6"
                                    FontFamily="Segoe UI"
-                                   FontSize="10.5"
+                                   FontSize="10.2"
                                    TextTrimming="CharacterEllipsis"
                                    VerticalAlignment="Center"
                                    Margin="0,0,8,0"/>
                         <Button Grid.Column="1" Content="Atualizações" Style="{StaticResource PillButtonStyle}" Margin="0,0,6,0" Click="CheckUpdatesBtn_Click"/>
-                        <Button Grid.Column="2" Content="Sair" Style="{StaticResource PillButtonStyle}" Background="Transparent" Foreground="#A8A4B8" Click="QuitBtn_Click"/>
+                        <Button Grid.Column="2" Content="Sair" Style="{StaticResource PillButtonStyle}" Background="Transparent" BorderThickness="0" Foreground="#9A9AA6" Click="QuitBtn_Click"/>
                     </Grid>
+                </Border>
+            </Grid>
+
+            <!-- ==================== OVERLAY DE CONFIRMAÇÃO (DESINSTALAÇÃO) ==================== -->
+            <Grid x:Name="ConfirmOverlay"
+                  Visibility="Collapsed"
+                  Background="#DC0C0C10">
+                <Border Background="#F717171C"
+                        BorderBrush="#99F59E0B"
+                        BorderThickness="1"
+                        CornerRadius="12"
+                        Margin="14"
+                        Padding="14,12"
+                        VerticalAlignment="Center">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                            <TextBlock Text="&#xE7BA;" FontFamily="Segoe MDL2 Assets" FontSize="14" Foreground="#FBBF24" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                            <TextBlock x:Name="ConfirmTitleText"
+                                       Text="Confirmar ação"
+                                       Foreground="#F2F2F5"
+                                       FontFamily="Segoe UI"
+                                       FontSize="12.5"
+                                       FontWeight="SemiBold"
+                                       VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <TextBlock x:Name="ConfirmBodyText"
+                                   Text=""
+                                   Foreground="#C0C0CC"
+                                   FontFamily="Segoe UI"
+                                   FontSize="10.3"
+                                   TextWrapping="Wrap"
+                                   Margin="0,0,0,12"/>
+                        <UniformGrid Columns="2">
+                            <Button Content="Cancelar"
+                                    Style="{StaticResource PillButtonStyle}"
+                                    Height="30"
+                                    Margin="0,0,5,0"
+                                    Click="ConfirmCancelBtn_Click"/>
+                            <Button x:Name="ConfirmOkBtn"
+                                    Content="Confirmar"
+                                    Style="{StaticResource PillButtonStyle}"
+                                    Background="#D97706"
+                                    BorderThickness="0"
+                                    Foreground="#FFFFFF"
+                                    FontWeight="SemiBold"
+                                    Height="30"
+                                    Margin="5,0,0,0"
+                                    Click="ConfirmOkBtn_Click"/>
+                        </UniformGrid>
+                    </StackPanel>
                 </Border>
             </Grid>
         </Grid>

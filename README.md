@@ -2,7 +2,7 @@
 
 <div align="center">
 
-[![Release](https://img.shields.io/github/v/release/eduardoclemes1-tech/mixers?color=8B5CF6&label=Release)](https://github.com/eduardoclemes1-tech/mixers/releases/latest)
+[![Release](https://img.shields.io/github/v/release/eduardoclemes1-tech/mixers?color=0078D4&label=Release)](https://github.com/eduardoclemes1-tech/mixers/releases/latest)
 [![Build](https://github.com/eduardoclemes1-tech/mixers/actions/workflows/build-windows.yml/badge.svg)](https://github.com/eduardoclemes1-tech/mixers/actions/workflows/build-windows.yml)
 [![Downloads](https://img.shields.io/github/downloads/eduardoclemes1-tech/mixers/total?color=34D399&label=Downloads)](https://github.com/eduardoclemes1-tech/mixers/releases)
 [![.NET 8](https://img.shields.io/badge/.NET-8.0-512BD4?logo=dotnet&logoColor=white)](https://dotnet.microsoft.com/download/dotnet/8.0)
@@ -19,7 +19,8 @@
 
 Escolha a opção que preferir (os links sempre apontam para a versão mais recente):
 
-- 👉 **[Baixar Mixers.exe (recomendado — 1 clique, executável portátil)](https://github.com/eduardoclemes1-tech/mixers/releases/latest/download/Mixers.exe)**
+- 🚀 **[Baixar Mixers-Setup.exe (Recomendado — Instalador oficial Windows)](https://github.com/eduardoclemes1-tech/mixers/releases/latest/download/Mixers-Setup.exe)** — instala sem pedir Admin, cria atalho no **Menu Iniciar** e **Área de Trabalho** e aparece no **Painel de Controle / Aplicativos Instalados** para desinstalação limpa.
+- ⚡ **[Baixar Mixers.exe (Portátil — 1 clique, sem instalar)](https://github.com/eduardoclemes1-tech/mixers/releases/latest/download/Mixers.exe)**
 - 📦 **[Baixar Mixers-Windows.zip](https://github.com/eduardoclemes1-tech/mixers/releases/latest/download/Mixers-Windows.zip)**
 - 📋 **[Ver todas as versões e notas (Releases)](https://github.com/eduardoclemes1-tech/mixers/releases)**
 

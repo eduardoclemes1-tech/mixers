@@ -12,9 +12,16 @@ public class FluentThemePalette
 {
     public Color Accent { get; init; }
     public Color AccentHover { get; init; }
+    public Color AccentSoft { get; init; }
+    public Color AccentBorder { get; init; }
+    public Color AccentText { get; init; }
+    public Color AccentOnFill { get; init; }
     public Color HeaderBand { get; init; }
     public Color ListBand { get; init; }
+    public Color CardBg { get; init; }
+    public Color CardSubBg { get; init; }
     public Color PanelBorder { get; init; }
+    public Color CardBorder { get; init; }
     public Color TrackUnfilled { get; init; }
     public Color TrackMuted { get; init; }
     public Color ThumbMuted { get; init; }
@@ -62,6 +69,7 @@ public static class WindowsThemeService
             using var key = Registry.CurrentUser.OpenSubKey(DwmKeyPath);
             if (key != null)
             {
+                // HKCU\Software\Microsoft\Windows\DWM\AccentColor usa formato ABGR
                 object? valObj = key.GetValue("AccentColor");
                 if (valObj is int intVal)
                 {
@@ -71,12 +79,24 @@ public static class WindowsThemeService
                     byte b = (byte)((u >> 16) & 0xFF);
                     return Color.FromRgb(r, g, b);
                 }
+
+                // Fallback: ColorizationColor usa formato ARGB
+                object? colObj = key.GetValue("ColorizationColor");
+                if (colObj is int colVal)
+                {
+                    uint u = unchecked((uint)colVal);
+                    byte r = (byte)((u >> 16) & 0xFF);
+                    byte g = (byte)((u >> 8) & 0xFF);
+                    byte b = (byte)(u & 0xFF);
+                    return Color.FromRgb(r, g, b);
+                }
             }
         }
         catch
         {
         }
-        return Color.FromRgb(139, 92, 246); // Violeta Fluent padrão
+        // Fallback padrão Windows 11 Fluent Blue
+        return Color.FromRgb(0, 120, 212);
     }
 
     private static Color Mix(Color a, Color b, double ratio)
@@ -89,28 +109,44 @@ public static class WindowsThemeService
 
     public static FluentThemePalette BuildPalette(Color systemAccent, bool transparentGlass = true)
     {
-        double lum = 0.299 * systemAccent.R + 0.587 * systemAccent.G + 0.114 * systemAccent.B;
-        Color accent = lum < 95 ? Mix(systemAccent, Colors.White, 0.28) : systemAccent;
-        Color accentHover = Mix(accent, Colors.White, 0.22);
+        double rawLum = 0.299 * systemAccent.R + 0.587 * systemAccent.G + 0.114 * systemAccent.B;
+        Color accent = rawLum < 92 ? Mix(systemAccent, Colors.White, 0.26) : systemAccent;
+        Color accentHover = Mix(accent, Colors.White, 0.16);
+        Color accentText = Mix(accent, Colors.White, 0.42);
 
-        Color headerBase = Mix(Color.FromRgb(22, 20, 32), accent, 0.30);
-        Color listBase = Mix(Color.FromRgb(16, 15, 22), accent, 0.08);
-        Color borderBase = Mix(Color.FromRgb(75, 72, 94), accent, 0.32);
+        double accentLum = 0.299 * accent.R + 0.587 * accent.G + 0.114 * accent.B;
+        Color accentOnFill = accentLum > 162 ? Color.FromRgb(16, 16, 20) : Colors.White;
 
-        byte headerAlpha = transparentGlass ? (byte)204 : (byte)252;
-        byte listAlpha = transparentGlass ? (byte)216 : (byte)253;
-        byte borderAlpha = transparentGlass ? (byte)165 : (byte)230;
+        // Mesma paleta Windows 11 Fluent Grafite do Zefir (toque sutil da cor do SO sem poluir)
+        Color headerBase = Mix(Color.FromRgb(22, 22, 26), accent, 0.04);
+        Color listBase = Mix(Color.FromRgb(17, 17, 20), accent, 0.02);
+        Color cardBase = Color.FromRgb(28, 28, 33);
+        Color subCardBase = Color.FromRgb(20, 20, 24);
+        Color borderBase = Mix(Color.FromRgb(54, 54, 62), accent, 0.14);
+
+        byte headerAlpha = transparentGlass ? (byte)222 : (byte)252;
+        byte listAlpha = transparentGlass ? (byte)228 : (byte)253;
+        byte cardAlpha = transparentGlass ? (byte)190 : (byte)242;
+        byte subCardAlpha = transparentGlass ? (byte)165 : (byte)228;
+        byte borderAlpha = transparentGlass ? (byte)190 : (byte)242;
 
         return new FluentThemePalette
         {
             Accent = accent,
             AccentHover = accentHover,
+            AccentSoft = Color.FromArgb(42, accent.R, accent.G, accent.B),
+            AccentBorder = Color.FromArgb(135, accent.R, accent.G, accent.B),
+            AccentText = accentText,
+            AccentOnFill = accentOnFill,
             HeaderBand = Color.FromArgb(headerAlpha, headerBase.R, headerBase.G, headerBase.B),
             ListBand = Color.FromArgb(listAlpha, listBase.R, listBase.G, listBase.B),
+            CardBg = Color.FromArgb(cardAlpha, cardBase.R, cardBase.G, cardBase.B),
+            CardSubBg = Color.FromArgb(subCardAlpha, subCardBase.R, subCardBase.G, subCardBase.B),
             PanelBorder = Color.FromArgb(borderAlpha, borderBase.R, borderBase.G, borderBase.B),
-            TrackUnfilled = Color.FromArgb(135, 165, 160, 190),
-            TrackMuted = Color.FromArgb(90, 130, 126, 150),
-            ThumbMuted = Color.FromRgb(115, 110, 138),
+            CardBorder = Color.FromArgb(transparentGlass ? (byte)32 : (byte)42, 255, 255, 255),
+            TrackUnfilled = Color.FromArgb(120, 148, 148, 160),
+            TrackMuted = Color.FromArgb(85, 118, 118, 130),
+            ThumbMuted = Color.FromRgb(118, 118, 130),
         };
     }
 
@@ -125,7 +161,7 @@ public static class WindowsThemeService
             int dark = 1;
             DwmSetWindowAttribute(hwnd, 20, ref dark, sizeof(int));
 
-            int squareCorners = 1; // DWMWCP_DONOTROUND (cantos retos/quadrados)
+            int squareCorners = 1; // DWMWCP_DONOTROUND (cantos limpos)
             DwmSetWindowAttribute(hwnd, 33, ref squareCorners, sizeof(int));
 
             // Usa ACCENT_ENABLE_BLURBEHIND (3) em vez de ACCENT_ENABLE_ACRYLICBLURBEHIND (4):

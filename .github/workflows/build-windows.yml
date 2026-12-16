@@ -23,9 +23,34 @@ jobs:
         with:
           dotnet-version: "8.0.x"
 
+      - name: Rodar testes automatizados (xUnit)
+        run: dotnet test Mixers.Tests/Mixers.Tests.csproj -c Release --verbosity normal
+
       - name: Publicar Mixers.exe nativo (WPF + NAudio)
         run: |
           dotnet publish MixersWpf/Mixers.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o dist
+
+      - name: Compilar Instalador Windows (Mixers-Setup.exe via Inno Setup)
+        shell: pwsh
+        run: |
+          [xml]$csproj = Get-Content MixersWpf/Mixers.csproj
+          $ver = $csproj.Project.PropertyGroup.Version | Select-Object -First 1
+          Write-Host "Compilando Mixers-Setup.exe v$ver..."
+          $iscc = Get-Command ISCC.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
+          if (-not $iscc) {
+            $candidates = @(
+              "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
+              "C:\Program Files\Inno Setup 6\ISCC.exe"
+            )
+            $iscc = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          }
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress
+            $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          }
+          & $iscc "/DMyAppVersion=$ver" "installer\MixersSetup.iss"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path "dist\Mixers-Setup.exe")) { throw "dist\Mixers-Setup.exe não foi gerado!" }
 
       - name: Empacotar Mixers-Windows.zip
         shell: pwsh
@@ -34,11 +59,13 @@ jobs:
           Copy-Item dist/Mixers.exe dist/pkg/Mixers/Mixers.exe
           Compress-Archive -Path dist/pkg/Mixers -DestinationPath dist/Mixers-Windows.zip -Force
 
-      - name: Publicar artefato Mixers-Windows.zip
+      - name: Publicar artefatos (Setup + ZIP)
         uses: actions/upload-artifact@v4
         with:
-          name: Mixers-Windows-ZIP
-          path: dist/Mixers-Windows.zip
+          name: Mixers-Windows-Release
+          path: |
+            dist/Mixers-Setup.exe
+            dist/Mixers-Windows.zip
 
       - name: Publicar GitHub Release (para Auto-Update)
         if: startsWith(github.ref, 'refs/tags/v')
@@ -46,5 +73,6 @@ jobs:
         with:
           generate_release_notes: true
           files: |
+            dist/Mixers-Setup.exe
             dist/Mixers.exe
             dist/Mixers-Windows.zip

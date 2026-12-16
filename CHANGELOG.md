@@ -3,6 +3,23 @@
 Todas as mudanças relevantes deste projeto são documentadas neste arquivo.
 O formato segue o padrão [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o versionamento segue [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [3.0.0] - 2026-12-16
+
+### Adicionado
+- **Visual Windows 11 Fluent Grafite (idêntico ao Zefir):** paleta neutra grafite (`#161619` / `#111114` / `#1C1C21`) com cor 100% sincronizada com a cor de destaque do Windows em tempo real (incluindo cálculo automático de contraste `AccentOnFill`), cabeçalho com emblema `Segoe MDL2 Assets`, subcard de mídia, cards organizados nos Ajustes, toggle para ativar/desativar notificações OSD e **OSD empilhado grafite** com barra lateral colorida por categoria e guarda Direct3D Fullscreen Exclusive.
+- **Instalador Oficial do Windows (`Mixers-Setup.exe`):** instalador per-user (Inno Setup em Português, sem precisar de Admin) com atalhos no Menu Iniciar e Área de Trabalho, entrada oficial no **Painel de Controle / Aplicativos Instalados** e desinstalação limpa.
+- **Ícone oficial embutido (`Mixers.ico`) & Card "Instalação no Windows":** ícone multi-resolução (16px a 256px) embutido no `Mixers.exe` e `Mixers-Setup.exe`, ícone dinâmico na bandeja acompanhando a cor do SO e card nos Ajustes para instalar/recriar atalhos/desinstalar direto pelo portátil (`InstallationService`).
+- **Modularização & CI com Testes Automatizados (`Mixers.Tests` — xUnit):** `MainWindow` modularizado em 3 `partial` classes (`MainWindow.xaml.cs`, `MainWindow.Audio.cs`, `MainWindow.Settings.cs`), suite xUnit rodando automaticamente no GitHub Actions antes do `dotnet publish` e `IA_MEMORY.md` próprio.
+
+### Corrigido
+- **Case-insensitive preservado em `SettingsService`:** `SavedAppVolumes`, `SavedAppMutes`, `PinnedApps` e `HiddenApps` agora mantêm `StringComparer.OrdinalIgnoreCase` após `JsonSerializer.Deserialize`.
+- **Fim do vazamento de `HICON` em `TrayService`:** ícones clonados com `DestroyIcon` garantido no `finally`.
+- **Reabertura na 2ª instância (`App.xaml.cs`):** abrir o Mixers novamente quando já está na bandeja agora abre o painel via `EventWaitHandle`, além de `mixers.log` thread-safe com rotação em 512 KB.
+- **Limpeza COM & Remoção de duplicidades (`AudioService` / `MediaInfoService`):** `Marshal.ReleaseComObject` no `IPolicyConfig`, remoção de P/Invokes duplicados e métodos mortos.
+- **OSD anti-foco (`OsdWindow`):** `EnsureHandle()` prévio com `WS_EX_NOACTIVATE` + `IsHitTestVisible = false` + guarda FSE.
+- **Auto-Update blindado (`UpdateService`):** validação de cabeçalho PE (`"MZ"` + tamanho mínimo) e cache-buster (`NoCache` + `?t=`).
+- **Modo Call, Ponte Zefir & Bandeja `--minimized`:** suporte a `Vesktop`, `ArmCord`, `Discord PTB/Canary` e `TeamSpeak 3/5`; ducking do Zefir aplicado também a novos apps de mídia abertos durante o jogo sem travar a UI thread; ícone de mute do microfone sincronizado desde a inicialização minimizada.
+
 ## [2.3.1] - 2026-12-03
 
 ### Corrigido

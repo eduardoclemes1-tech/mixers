@@ -15,6 +15,7 @@ public class UserSettings
     public string CycleOutputHotkey { get; set; } = "";
     public bool MicsExpanded { get; set; } = true;
     public bool ShowMediaControls { get; set; } = true;
+    public bool ShowOsdNotifications { get; set; } = true;
     public bool AutoDuckOnCall { get; set; } = false;
     public bool SyncWithZefir { get; set; } = true;
     public bool RememberAppVolumes { get; set; } = true;
@@ -41,10 +42,13 @@ public class SettingsService
     };
 
     public SettingsService()
+        : this(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Mixers"))
     {
-        _baseDir = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-            "Mixers");
+    }
+
+    internal SettingsService(string baseDir)
+    {
+        _baseDir = baseDir;
         _settingsPath = Path.Combine(_baseDir, "settings.json");
         Load();
     }
@@ -59,10 +63,7 @@ public class SettingsService
                 var loaded = JsonSerializer.Deserialize<UserSettings>(json, JsonOpts);
                 if (loaded != null)
                 {
-                    loaded.SavedAppVolumes ??= new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
-                    loaded.SavedAppMutes ??= new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
-                    loaded.PinnedApps ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                    loaded.HiddenApps ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    NormalizeLoadedSettings(loaded);
                     Settings = loaded;
                 }
             }
@@ -71,6 +72,45 @@ public class SettingsService
         {
             Settings = new UserSettings();
         }
+    }
+
+    internal static void NormalizeLoadedSettings(UserSettings s)
+    {
+        s.Alpha = Math.Clamp(s.Alpha, 0.65, 1.0);
+        s.Hotkey ??= "Ctrl+Alt+M";
+        s.MicMuteHotkey ??= "";
+        s.CycleOutputHotkey ??= "";
+
+        // Preserva comparadores case-insensitive após JsonSerializer.Deserialize
+        var vols = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
+        if (s.SavedAppVolumes != null)
+        {
+            foreach (var (k, v) in s.SavedAppVolumes)
+            {
+                if (!string.IsNullOrWhiteSpace(k))
+                    vols[k] = Math.Clamp(v, 0f, 1f);
+            }
+        }
+        s.SavedAppVolumes = vols;
+
+        var mutes = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        if (s.SavedAppMutes != null)
+        {
+            foreach (var (k, v) in s.SavedAppMutes)
+            {
+                if (!string.IsNullOrWhiteSpace(k))
+                    mutes[k] = v;
+            }
+        }
+        s.SavedAppMutes = mutes;
+
+        s.PinnedApps = s.PinnedApps != null
+            ? new HashSet<string>(s.PinnedApps, StringComparer.OrdinalIgnoreCase)
+            : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        s.HiddenApps = s.HiddenApps != null
+            ? new HashSet<string>(s.HiddenApps, StringComparer.OrdinalIgnoreCase)
+            : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     }
 
     public void SaveSettings()
