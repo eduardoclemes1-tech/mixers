@@ -32,6 +32,7 @@ public sealed class ZefirBridgeService : IDisposable
 
     private EventWaitHandle? _bridgeEvent;
     private CancellationTokenSource? _cts;
+    private Task? _workerTask;
 
     public event Action<BridgeState>? StateChanged;
 
@@ -41,26 +42,39 @@ public sealed class ZefirBridgeService : IDisposable
         {
             _bridgeEvent = new EventWaitHandle(false, EventResetMode.AutoReset, BridgeEventName);
             _cts = new CancellationTokenSource();
+            var evt = _bridgeEvent;
             var token = _cts.Token;
 
-            _ = Task.Run(() =>
+            _workerTask = Task.Run(() =>
             {
-                var handles = new WaitHandle[] { _bridgeEvent, token.WaitHandle };
-                while (!token.IsCancellationRequested)
+                try
                 {
-                    int idx = WaitHandle.WaitAny(handles);
-                    if (idx == 0)
+                    var handles = new WaitHandle[] { evt, token.WaitHandle };
+                    while (!token.IsCancellationRequested)
                     {
-                        var state = ReadCurrentState();
-                        if (state != null)
+                        int idx = WaitHandle.WaitAny(handles);
+                        if (idx == 0)
                         {
-                            StateChanged?.Invoke(state);
+                            var state = ReadCurrentState();
+                            if (state != null)
+                            {
+                                StateChanged?.Invoke(state);
+                            }
+                        }
+                        else
+                        {
+                            break;
                         }
                     }
-                    else
-                    {
-                        break;
-                    }
+                }
+                catch (ObjectDisposedException)
+                {
+                }
+                catch (OperationCanceledException)
+                {
+                }
+                catch
+                {
                 }
             }, token);
         }
@@ -110,8 +124,12 @@ public sealed class ZefirBridgeService : IDisposable
         try
         {
             _cts?.Cancel();
+            try { _workerTask?.Wait(250); } catch { }
+            _workerTask = null;
             _bridgeEvent?.Dispose();
+            _bridgeEvent = null;
             _cts?.Dispose();
+            _cts = null;
         }
         catch
         {

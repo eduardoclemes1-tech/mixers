@@ -107,14 +107,74 @@ public sealed class AudioService : IDisposable
 
     private sealed class CaptureEndpointEntry : IDisposable
     {
+        private bool _disposed;
         public required MMDevice Device { get; init; }
         public required AudioSessionManager Manager { get; init; }
         public required CaptureSessionEventHandler EventHandler { get; init; }
         public AudioSessionManager.SessionCreatedDelegate? SessionCreatedHandler { get; set; }
-        public List<AudioSessionControl> Sessions { get; } = new();
+        private readonly List<AudioSessionControl> _sessions = new();
+
+        public void AddSession(AudioSessionControl ctrl)
+        {
+            bool discard = false;
+            List<AudioSessionControl>? expired = null;
+
+            lock (_sessions)
+            {
+                if (_disposed)
+                {
+                    discard = true;
+                }
+                else
+                {
+                    // Remove sessões expiradas para evitar acúmulo ao longo de horas de uso
+                    for (int i = _sessions.Count - 1; i >= 0; i--)
+                    {
+                        var existing = _sessions[i];
+                        bool isExpired = false;
+                        try { isExpired = existing.State == AudioSessionState.AudioSessionStateExpired; }
+                        catch { isExpired = true; }
+
+                        if (isExpired)
+                        {
+                            expired ??= new List<AudioSessionControl>();
+                            expired.Add(existing);
+                            _sessions.RemoveAt(i);
+                        }
+                    }
+
+                    try { ctrl.RegisterEventClient(EventHandler); } catch { }
+                    _sessions.Add(ctrl);
+                }
+            }
+
+            if (discard)
+            {
+                try { ctrl.Dispose(); } catch { }
+                return;
+            }
+
+            if (expired != null)
+            {
+                foreach (var old in expired)
+                {
+                    try { old.UnRegisterEventClient(EventHandler); } catch { }
+                    try { old.Dispose(); } catch { }
+                }
+            }
+        }
 
         public void Dispose()
         {
+            List<AudioSessionControl> toDispose;
+            lock (_sessions)
+            {
+                if (_disposed) return;
+                _disposed = true;
+                toDispose = new List<AudioSessionControl>(_sessions);
+                _sessions.Clear();
+            }
+
             try
             {
                 if (SessionCreatedHandler != null)
@@ -125,12 +185,11 @@ public sealed class AudioService : IDisposable
             }
             catch { }
 
-            foreach (var s in Sessions)
+            foreach (var s in toDispose)
             {
                 try { s.UnRegisterEventClient(EventHandler); } catch { }
                 try { s.Dispose(); } catch { }
             }
-            Sessions.Clear();
 
             try { Manager.Dispose(); } catch { }
             try { Device.Dispose(); } catch { }
@@ -163,17 +222,17 @@ public sealed class AudioService : IDisposable
 
     private sealed class EndpointNotificationClient : IMMNotificationClient
     {
-        private readonly Action _onChanged;
+        private readonly Action<bool, bool> _onChanged;
 
-        public EndpointNotificationClient(Action onChanged) => _onChanged = onChanged;
+        public EndpointNotificationClient(Action<bool, bool> onChanged) => _onChanged = onChanged;
 
-        public void OnDeviceStateChanged(string deviceId, DeviceState newState) => _onChanged();
-        public void OnDeviceAdded(string pwstrDeviceId) => _onChanged();
-        public void OnDeviceRemoved(string deviceId) => _onChanged();
+        public void OnDeviceStateChanged(string deviceId, DeviceState newState) => _onChanged(true, true);
+        public void OnDeviceAdded(string pwstrDeviceId) => _onChanged(true, true);
+        public void OnDeviceRemoved(string deviceId) => _onChanged(true, true);
         public void OnDefaultDeviceChanged(DataFlow flow, Role role, string defaultDeviceId)
         {
             if (flow == DataFlow.Render || flow == DataFlow.Capture)
-                _onChanged();
+                _onChanged(flow == DataFlow.Render, flow == DataFlow.Capture);
         }
         public void OnPropertyValueChanged(string pwstrDeviceId, PropertyKey key) { }
     }
@@ -289,7 +348,8 @@ public sealed class AudioService : IDisposable
     private readonly List<CaptureEndpointEntry> _captureEndpoints = new();
     private MMDevice? _defaultOutput;
     private string _defaultOutputId = "";
-    private volatile bool _endpointsDirty = true;
+    private volatile bool _renderEndpointsDirty = true;
+    private volatile bool _captureEndpointsDirty = true;
 
     private readonly Dictionary<string, List<AudioSessionControl>> _sessionCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<(uint Pid, string SessionId), (string AppId, string DisplayName, string? ExePath)> _sessionMetaCache = new();
@@ -365,9 +425,10 @@ public sealed class AudioService : IDisposable
 
     public AudioService()
     {
-        _notificationClient = new EndpointNotificationClient(() =>
+        _notificationClient = new EndpointNotificationClient((renderChanged, captureChanged) =>
         {
-            _endpointsDirty = true;
+            if (renderChanged) _renderEndpointsDirty = true;
+            if (captureChanged) _captureEndpointsDirty = true;
             DevicesChanged?.Invoke();
         });
         try
@@ -378,16 +439,26 @@ public sealed class AudioService : IDisposable
         {
         }
         RebuildRenderEndpoints();
+        RebuildCaptureEndpoints();
     }
 
-    public void MarkEndpointsDirty()
+    public void MarkEndpointsDirty(bool includeCapture = false)
     {
-        _endpointsDirty = true;
+        _renderEndpointsDirty = true;
+        if (includeCapture) _captureEndpointsDirty = true;
+    }
+
+    public void EnsureCaptureEndpointsReady()
+    {
+        if (_captureEndpointsDirty)
+        {
+            RebuildCaptureEndpoints();
+        }
     }
 
     private void RebuildRenderEndpoints()
     {
-        _endpointsDirty = false;
+        _renderEndpointsDirty = false;
         DisposeSessionCache();
 
         foreach (var ep in _renderEndpoints)
@@ -460,12 +531,11 @@ public sealed class AudioService : IDisposable
             _defaultOutput = _renderEndpoints[0].Device;
             _defaultOutputId = _renderEndpoints[0].DeviceId;
         }
-
-        RebuildCaptureEndpoints();
     }
 
     private void RebuildCaptureEndpoints()
     {
+        _captureEndpointsDirty = false;
         foreach (var ep in _captureEndpoints)
         {
             ep.Dispose();
@@ -499,9 +569,7 @@ public sealed class AudioService : IDisposable
                                 try
                                 {
                                     var s = sessions[i];
-                                    if (s == null) continue;
-                                    try { s.RegisterEventClient(eventHandler); } catch { }
-                                    entry.Sessions.Add(s);
+                                    if (s != null) entry.AddSession(s);
                                 }
                                 catch { }
                             }
@@ -515,12 +583,7 @@ public sealed class AudioService : IDisposable
                         {
                             if (newSession != null)
                             {
-                                var ctrl = new AudioSessionControl(newSession);
-                                try { ctrl.RegisterEventClient(eventHandler); } catch { }
-                                lock (entry.Sessions)
-                                {
-                                    entry.Sessions.Add(ctrl);
-                                }
+                                entry.AddSession(new AudioSessionControl(newSession));
                             }
                         }
                         catch { }
@@ -549,7 +612,7 @@ public sealed class AudioService : IDisposable
 
     private void EnsureEndpointsReady()
     {
-        if (_endpointsDirty || _renderEndpoints.Count == 0 || _defaultOutput == null)
+        if (_renderEndpointsDirty || _renderEndpoints.Count == 0 || _defaultOutput == null)
         {
             RebuildRenderEndpoints();
         }
@@ -589,33 +652,11 @@ public sealed class AudioService : IDisposable
 
     public bool SetDefaultOutputDevice(string deviceId)
     {
-        object? rawPolicy = null;
-        try
-        {
-            var clsid = new Guid("870af99c-171d-4f9e-af0d-e63df40c2bc9");
-            var type = Type.GetTypeFromCLSID(clsid);
-            if (type == null) return false;
-            rawPolicy = Activator.CreateInstance(type);
-            if (rawPolicy is not IPolicyConfig policy) return false;
-
-            int hr0 = policy.SetDefaultEndpoint(deviceId, 0); // eConsole
-            int hr1 = policy.SetDefaultEndpoint(deviceId, 1); // eMultimedia
-            int hr2 = policy.SetDefaultEndpoint(deviceId, 2); // eCommunications
-            if (hr0 != 0 && hr1 != 0 && hr2 != 0) return false;
-            RebuildRenderEndpoints();
-            return true;
-        }
-        catch
-        {
+        if (!AutoAudioSwitchService.TrySetDefaultEndpointCom(deviceId, out _))
             return false;
-        }
-        finally
-        {
-            if (rawPolicy != null)
-            {
-                try { Marshal.ReleaseComObject(rawPolicy); } catch { }
-            }
-        }
+
+        RebuildRenderEndpoints();
+        return true;
     }
 
     public bool ToggleAllMicsMute()
@@ -665,7 +706,7 @@ public sealed class AudioService : IDisposable
         }
         catch
         {
-            _endpointsDirty = true;
+            _renderEndpointsDirty = true;
             return "Saída Padrão";
         }
     }
@@ -907,7 +948,7 @@ public sealed class AudioService : IDisposable
             }
             catch
             {
-                _endpointsDirty = true;
+                _renderEndpointsDirty = true;
             }
         }
 

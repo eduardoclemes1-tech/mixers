@@ -3,6 +3,21 @@
 Todas as mudanças relevantes deste projeto são documentadas neste arquivo.
 O formato segue o padrão [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o versionamento segue [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [3.2.1] - 2026-12-19
+
+### Corrigido
+- **Zero vazamento COM em `IsVoiceCallActive` (`AutoAudioSwitchService`):** removidos retornos antecipados no meio da enumeração de microfones/sessões para garantir `Dispose()` em 100% dos dispositivos e sessões.
+- **Thread-safety e poda em `CaptureEndpointEntry` (`AudioService`):** sincronização via `lock` entre `OnSessionCreated` e `Dispose()`, flag `_disposed` e remoção automática de sessões expiradas (`AudioSessionStateExpired`).
+- **Volume separado (Fone/Caixa) consistente:** `ApplyProfileAndVolume` agora verifica se realmente está trocando de saída antes de sobrescrever o volume salvo, e a troca manual pelo cabeçalho (`DeviceSwitchBtn_Click`) também salva/restaura o volume Master do perfil.
+- **Shutdown seguro do `ZefirBridgeService`:** aguarda término da task de fundo com `try/catch` de `ObjectDisposedException` antes de descartar `EventWaitHandle` e `CancellationTokenSource`.
+- **`ExtractProcessNameFromSessionId`:** usa `%b` (alinhado com `AudioService.ParseSessionIdentifier`) em vez de `%` simples.
+
+### Otimizado & Limpo
+- **Dirty flags separados (`Render` vs. `Capture`)** em `AudioService`: alternar apenas a saída (Fone ↔ Caixa) não derruba nem reconstrói listeners de microfone.
+- **Polling inteligente em segundo plano:** `CaptureActivityChanged` mantém reação imediata (~160 ms), enquanto ciclos ociosos revalidam `IsVoiceCallActive` a cada `1,5s` e o sync passivo do ícone da bandeja roda a cada `2s` (redução expressiva de chamadas COM).
+- **OSD (`OsdWindow`):** brushes e fontes cacheados estaticamente e atualização correta de subtítulo ao reutilizar `groupKey`.
+- **Duplicações eliminadas:** `TrySetDefaultEndpointCom`, `TryWithRenderDevice` e `RenderProcessChipsPanel`.
+
 ## [3.2.0] - 2026-12-19
 
 ### Corrigido

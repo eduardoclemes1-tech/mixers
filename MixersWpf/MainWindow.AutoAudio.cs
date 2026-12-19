@@ -21,6 +21,8 @@ public partial class MainWindow
     private bool _autoAudioRestorable;
     private string? _manualAudioOverrideReason;
     private DateTime? _voiceCallEndedUtc;
+    private bool _forceVoiceCallCheck = true;
+    private DateTime _lastVoiceCallPollUtc = DateTime.MinValue;
     private bool _lastVoiceCallDetected;
     private string? _lastVoiceCallAppLabel;
 
@@ -67,6 +69,7 @@ public partial class MainWindow
         Dispatcher.BeginInvoke(() =>
         {
             if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished) return;
+            _forceVoiceCallCheck = true;
             _captureAutoAudioTimer.Stop();
             _captureAutoAudioTimer.Start();
         });
@@ -116,32 +119,100 @@ public partial class MainWindow
         bool toHeadset,
         bool saveSettings = true)
     {
+        string outgoingId = toHeadset ? s.DesktopAudioDeviceId : s.GameAudioDeviceId;
+        string outgoingName = toHeadset ? s.DesktopAudioDeviceName : s.GameAudioDeviceName;
+        string targetId = toHeadset ? s.GameAudioDeviceId : s.DesktopAudioDeviceId;
+        string targetName = toHeadset ? s.GameAudioDeviceName : s.DesktopAudioDeviceName;
+
+        bool leavingOutgoing = false;
+        bool alreadyOnTarget = false;
         if (s.AutoAudioRememberProfileVolume)
         {
-            string outgoingId = toHeadset ? s.DesktopAudioDeviceId : s.GameAudioDeviceId;
-            string outgoingName = toHeadset ? s.DesktopAudioDeviceName : s.GameAudioDeviceName;
-            float? outVol = AutoAudioSwitchService.GetDeviceMasterVolume(outgoingId, outgoingName);
-            if (outVol.HasValue)
+            leavingOutgoing = AutoAudioSwitchService.IsDeviceCurrentlyDefault(outgoingId, outgoingName, isCapture: false);
+            alreadyOnTarget = AutoAudioSwitchService.IsDeviceCurrentlyDefault(targetId, targetName, isCapture: false);
+
+            if (leavingOutgoing && !alreadyOnTarget)
             {
-                if (toHeadset) s.DesktopProfileMasterVolume = outVol.Value;
-                else s.GameProfileMasterVolume = outVol.Value;
-                if (saveSettings) _settings.SaveSettings();
+                float? outVol = AutoAudioSwitchService.GetDeviceMasterVolume(outgoingId, outgoingName);
+                if (outVol.HasValue)
+                {
+                    if (toHeadset) s.DesktopProfileMasterVolume = outVol.Value;
+                    else s.GameProfileMasterVolume = outVol.Value;
+                    if (saveSettings) _settings.SaveSettings();
+                }
             }
         }
 
         var res = AutoAudioSwitchService.ApplyAudioProfile(s, toHeadset);
-        if (res.Ok && s.AutoAudioRememberProfileVolume)
+        if (res.Ok && s.AutoAudioRememberProfileVolume && (leavingOutgoing || !alreadyOnTarget))
         {
             float targetVol = toHeadset ? s.GameProfileMasterVolume : s.DesktopProfileMasterVolume;
             if (targetVol >= 0f)
             {
-                string targetId = toHeadset ? s.GameAudioDeviceId : s.DesktopAudioDeviceId;
-                string targetName = toHeadset ? s.GameAudioDeviceName : s.DesktopAudioDeviceName;
                 AutoAudioSwitchService.SetDeviceMasterVolume(targetId, targetName, targetVol);
             }
         }
 
         return res;
+    }
+
+    private bool HandleManualHeaderDeviceSwitch(string targetId, string targetName)
+    {
+        var s = _settings.Settings;
+        bool saveVols = s.AutoAudioRememberProfileVolume;
+        bool isChangingDevice = false;
+
+        if (saveVols)
+        {
+            var currentDef = AutoAudioSwitchService.GetDefaultPlaybackDevice();
+            isChangingDevice = currentDef == null || !currentDef.DeviceId.Equals(targetId, StringComparison.OrdinalIgnoreCase);
+
+            if (isChangingDevice && currentDef != null)
+            {
+                bool curIsGame = IsMatchingConfiguredDevice(currentDef.DeviceId, currentDef.Name, s.GameAudioDeviceId, s.GameAudioDeviceName);
+                bool curIsDesk = IsMatchingConfiguredDevice(currentDef.DeviceId, currentDef.Name, s.DesktopAudioDeviceId, s.DesktopAudioDeviceName);
+                if (curIsGame || curIsDesk)
+                {
+                    float? curVol = AutoAudioSwitchService.GetDeviceMasterVolume(currentDef.DeviceId, currentDef.Name);
+                    if (curVol.HasValue)
+                    {
+                        if (curIsGame) s.GameProfileMasterVolume = curVol.Value;
+                        else s.DesktopProfileMasterVolume = curVol.Value;
+                        _settings.SaveSettings();
+                    }
+                }
+            }
+        }
+
+        if (!_audio.SetDefaultOutputDevice(targetId))
+            return false;
+
+        if (saveVols && isChangingDevice)
+        {
+            bool dstIsGame = IsMatchingConfiguredDevice(targetId, targetName, s.GameAudioDeviceId, s.GameAudioDeviceName);
+            bool dstIsDesk = IsMatchingConfiguredDevice(targetId, targetName, s.DesktopAudioDeviceId, s.DesktopAudioDeviceName);
+            if (dstIsGame && s.GameProfileMasterVolume >= 0f)
+            {
+                AutoAudioSwitchService.SetDeviceMasterVolume(targetId, targetName, s.GameProfileMasterVolume);
+            }
+            else if (dstIsDesk && s.DesktopProfileMasterVolume >= 0f)
+            {
+                AutoAudioSwitchService.SetDeviceMasterVolume(targetId, targetName, s.DesktopProfileMasterVolume);
+            }
+            UpdateAutoAudioOptionsUi();
+        }
+
+        RecordManualOutputSwitch(targetId, targetName);
+        return true;
+    }
+
+    private static bool IsMatchingConfiguredDevice(string id, string name, string? savedId, string? savedName)
+    {
+        if (!string.IsNullOrWhiteSpace(savedId) && id.Equals(savedId, StringComparison.OrdinalIgnoreCase))
+            return true;
+        if (!string.IsNullOrWhiteSpace(savedName) && name.Equals(savedName, StringComparison.OrdinalIgnoreCase))
+            return true;
+        return false;
     }
 
     private bool IsAnyAutoAudioDropDownOpen()
@@ -525,6 +596,7 @@ public partial class MainWindow
         s.AutoAudioSwitchOnVoiceCall = AutoAudioCallCheck.IsChecked == true;
         _manualAudioOverrideReason = null;
         _voiceCallEndedUtc = null;
+        _forceVoiceCallCheck = true;
 
         if (!s.AutoAudioSwitchOnVoiceCall)
         {
@@ -652,13 +724,27 @@ public partial class MainWindow
         string? detectedVoiceApp = null;
         if (wantCall)
         {
-            var voiceResult = await Task.Run(() =>
+            bool shouldPollCall = _forceVoiceCallCheck ||
+                _voiceCallEndedUtc != null ||
+                (DateTime.UtcNow - _lastVoiceCallPollUtc).TotalMilliseconds >= 1500;
+
+            if (shouldPollCall)
             {
-                bool active = AutoAudioSwitchService.IsVoiceCallActive(procSnap, runningProcs, out string? label, s.WatchedVoiceCallProcesses);
-                return (active, label);
-            });
-            inVoiceCall = voiceResult.active;
-            detectedVoiceApp = voiceResult.label;
+                var voiceResult = await Task.Run(() =>
+                {
+                    bool active = AutoAudioSwitchService.IsVoiceCallActive(procSnap, runningProcs, out string? label, s.WatchedVoiceCallProcesses);
+                    return (active, label);
+                });
+                _forceVoiceCallCheck = false;
+                _lastVoiceCallPollUtc = DateTime.UtcNow;
+                inVoiceCall = voiceResult.active;
+                detectedVoiceApp = voiceResult.label;
+            }
+            else
+            {
+                inVoiceCall = _lastVoiceCallDetected;
+                detectedVoiceApp = _lastVoiceCallAppLabel;
+            }
         }
 
         if (inVoiceCall != _lastVoiceCallDetected ||
@@ -914,18 +1000,16 @@ public partial class MainWindow
     }
 
     // ------------------------------------------------------------------
-    // Lista Editável de Jogos Monitorados (Chips)
+    // Listas Editáveis (Jogos e Apps de Call)
     // ------------------------------------------------------------------
-    private void RenderWatchedGamesChips()
+    private void RenderProcessChipsPanel(
+        WrapPanel panel,
+        IEnumerable<string> items,
+        Func<string, string> friendlyNameResolver,
+        Action<string> onRemove)
     {
-        var games = _settings.Settings.WatchedGameProcesses
-            .OrderBy(g => g, StringComparer.OrdinalIgnoreCase)
-            .ToList();
-
-        ToggleWatchedGamesBtn.Content = $"Jogos ({games.Count})";
-        WatchedGamesChipsPanel.Children.Clear();
-
-        foreach (string proc in games)
+        panel.Children.Clear();
+        foreach (string proc in items)
         {
             string procCopy = proc;
             var chip = new Border
@@ -939,7 +1023,7 @@ public partial class MainWindow
             };
 
             var row = new StackPanel { Orientation = Orientation.Horizontal };
-            string friendly = AutoAudioSwitchService.GetFriendlyGameName(procCopy);
+            string friendly = friendlyNameResolver(procCopy);
             string labelText = !string.Equals(friendly, procCopy, StringComparison.OrdinalIgnoreCase)
                 ? friendly
                 : procCopy;
@@ -966,18 +1050,32 @@ public partial class MainWindow
                 Margin = new Thickness(4, 0, 0, 0),
                 ToolTip = $"Remover {procCopy}"
             };
-            removeBtn.Click += (_, _) =>
+            removeBtn.Click += (_, _) => onRemove(procCopy);
+
+            row.Children.Add(removeBtn);
+            chip.Child = row;
+            panel.Children.Add(chip);
+        }
+    }
+
+    private void RenderWatchedGamesChips()
+    {
+        var games = _settings.Settings.WatchedGameProcesses
+            .OrderBy(g => g, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        ToggleWatchedGamesBtn.Content = $"Jogos ({games.Count})";
+        RenderProcessChipsPanel(
+            WatchedGamesChipsPanel,
+            games,
+            AutoAudioSwitchService.GetFriendlyGameName,
+            procCopy =>
             {
                 _settings.Settings.WatchedGameProcesses.Remove(procCopy);
                 _settings.SaveSettings();
                 RenderWatchedGamesChips();
                 UpdateAutoAudioSummaryUi();
-            };
-
-            row.Children.Add(removeBtn);
-            chip.Child = row;
-            WatchedGamesChipsPanel.Children.Add(chip);
-        }
+            });
     }
 
     private void AddWatchedGameFromInput()
@@ -1024,9 +1122,6 @@ public partial class MainWindow
         StatusText.Text = "Lista de jogos restaurada ao padrão.";
     }
 
-    // ------------------------------------------------------------------
-    // Lista Editável de Apps de Call (Chips)
-    // ------------------------------------------------------------------
     private void RenderWatchedCallsChips()
     {
         var calls = _settings.Settings.WatchedVoiceCallProcesses
@@ -1034,60 +1129,17 @@ public partial class MainWindow
             .ToList();
 
         ToggleWatchedCallsBtn.Content = $"Calls ({calls.Count})";
-        WatchedCallsChipsPanel.Children.Clear();
-
-        foreach (string proc in calls)
-        {
-            string procCopy = proc;
-            var chip = new Border
-            {
-                Background = CreateFrozenBrush(_theme.AccentSoft),
-                BorderBrush = CreateFrozenBrush(_theme.AccentBorder),
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(11),
-                Padding = new Thickness(8, 2.5, 4, 2.5),
-                Margin = new Thickness(0, 0, 5, 5)
-            };
-
-            var row = new StackPanel { Orientation = Orientation.Horizontal };
-            string friendly = AutoAudioSwitchService.GetFriendlyVoiceAppName(procCopy);
-            string labelText = !string.Equals(friendly, procCopy, StringComparison.OrdinalIgnoreCase)
-                ? friendly
-                : procCopy;
-
-            row.Children.Add(new TextBlock
-            {
-                Text = labelText,
-                ToolTip = $"{procCopy}.exe",
-                Foreground = PrimaryTextBrush,
-                FontFamily = new FontFamily("Segoe UI"),
-                FontSize = 9.4,
-                VerticalAlignment = VerticalAlignment.Center
-            });
-
-            var removeBtn = new Button
-            {
-                Content = "✕",
-                Style = (Style)FindResource("IconButtonStyle"),
-                Foreground = MutedTextBrush,
-                FontSize = 8.5,
-                Width = 16,
-                Height = 16,
-                Padding = new Thickness(0),
-                Margin = new Thickness(4, 0, 0, 0),
-                ToolTip = $"Remover {procCopy}"
-            };
-            removeBtn.Click += (_, _) =>
+        RenderProcessChipsPanel(
+            WatchedCallsChipsPanel,
+            calls,
+            AutoAudioSwitchService.GetFriendlyVoiceAppName,
+            procCopy =>
             {
                 _settings.Settings.WatchedVoiceCallProcesses.Remove(procCopy);
                 _settings.SaveSettings();
+                _forceVoiceCallCheck = true;
                 RenderWatchedCallsChips();
-            };
-
-            row.Children.Add(removeBtn);
-            chip.Child = row;
-            WatchedCallsChipsPanel.Children.Add(chip);
-        }
+            });
     }
 
     private void AddWatchedCallFromInput()
@@ -1102,6 +1154,7 @@ public partial class MainWindow
         if (_settings.Settings.WatchedVoiceCallProcesses.Add(norm))
         {
             _settings.SaveSettings();
+            _forceVoiceCallCheck = true;
             RenderWatchedCallsChips();
             StatusText.Text = $"✓ Call adicionada: {norm}.exe";
         }
@@ -1128,6 +1181,7 @@ public partial class MainWindow
     {
         _settings.Settings.WatchedVoiceCallProcesses = UserSettings.CreateDefaultWatchedVoiceApps();
         _settings.SaveSettings();
+        _forceVoiceCallCheck = true;
         RenderWatchedCallsChips();
         StatusText.Text = "Lista de apps de call restaurada ao padrão.";
     }

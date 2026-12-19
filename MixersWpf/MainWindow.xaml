@@ -316,7 +316,7 @@
 
                         <TextBlock x:Name="VersionBadgeText"
                                    Grid.Column="2"
-                                   Text="v3.2.0"
+                                   Text="v3.2.1"
                                    Foreground="#9A9AA6"
                                    FontFamily="Segoe UI"
                                    FontSize="10.8"

@@ -78,6 +78,7 @@ public partial class MainWindow : Window
     private float _zefirDuckTargetVol = 0.20f;
     private string _zefirActiveGameId = "";
     private DateTime _lastCallSoundUtc = DateTime.MinValue;
+    private DateTime _lastTrayIconSyncUtc = DateTime.MinValue;
     private bool _pendingDevicesRebuild;
     private bool _isMediaPlaying;
 
@@ -198,6 +199,7 @@ public partial class MainWindow : Window
             if (rebuildDevices)
             {
                 _audio.MarkEndpointsDirty();
+                _audio.EnsureCaptureEndpointsReady();
                 RefreshAutoAudioDevicesUi();
             }
 

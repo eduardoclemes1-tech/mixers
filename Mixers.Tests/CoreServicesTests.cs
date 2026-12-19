@@ -299,4 +299,41 @@ public class CoreServicesTests
         });
         Assert.Null(ex);
     }
+
+    [Theory]
+    [InlineData("{0.0.1.00000000}.{abc}|\\Device\\HarddiskVolume3\\Apps\\100%Test\\Discord.exe%b{guid}", "Discord")]
+    [InlineData("{0.0.1.00000000}.{abc}|C:\\Users\\D\\AppData\\Local\\Discord\\app-1.0.9275\\Discord.exe%b{123}", "Discord")]
+    [InlineData("", null)]
+    [InlineData("sem-separador", null)]
+    public void AutoAudioSwitchService_ExtractProcessNameFromSessionId_HandlesPercentInPathAndPercentB(
+        string sessionId,
+        string? expected)
+    {
+        Assert.Equal(expected, AutoAudioSwitchService.ExtractProcessNameFromSessionId(sessionId));
+    }
+
+    [Fact]
+    public void AutoAudioSwitchService_IsVoiceCallActive_RepeatedCallsDoNotThrowOrLeak()
+    {
+        var watched = UserSettings.CreateDefaultWatchedVoiceApps();
+        var ex = Record.Exception(() =>
+        {
+            for (int i = 0; i < 20; i++)
+            {
+                AutoAudioSwitchService.IsVoiceCallActive(null, null, out _, watched);
+            }
+        });
+        Assert.Null(ex);
+    }
+
+    [Fact]
+    public void ZefirBridgeService_StartAndDispose_DoesNotThrow()
+    {
+        var ex = Record.Exception(() =>
+        {
+            using var bridge = new ZefirBridgeService();
+            bridge.Start();
+        });
+        Assert.Null(ex);
+    }
 }

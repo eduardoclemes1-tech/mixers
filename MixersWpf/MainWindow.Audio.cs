@@ -64,9 +64,8 @@ public partial class MainWindow
                 string targetName = dev.Name;
                 btn.Click += (_, _) =>
                 {
-                    if (_audio.SetDefaultOutputDevice(targetId))
+                    if (HandleManualHeaderDeviceSwitch(targetId, targetName))
                     {
-                        RecordManualOutputSwitch(targetId, targetName);
                         _osd.ShowNotification("\uE7F6", "Saída de áudio alterada", targetName, OsdTone.Audio, groupKey: "output");
                     }
                     CloseOutputDevicesPanel();
@@ -183,6 +182,7 @@ public partial class MainWindow
         Dispatcher.BeginInvoke(() =>
         {
             _pendingDevicesRebuild = true;
+            _forceVoiceCallCheck = true;
             _realtimeRefreshTimer.Stop();
             _realtimeRefreshTimer.Start();
         });
@@ -278,9 +278,13 @@ public partial class MainWindow
         _isBgMonitorRunning = true;
         try
         {
-            bool masterMuted = _audio.GetMasterMute();
-            bool micsMuted = _audio.AreAllMicsMuted();
-            _tray.UpdateIconState(masterMuted, micsMuted);
+            if (forceSessionScan || (DateTime.UtcNow - _lastTrayIconSyncUtc).TotalMilliseconds >= 2000)
+            {
+                _lastTrayIconSyncUtc = DateTime.UtcNow;
+                bool masterMuted = _audio.GetMasterMute();
+                bool micsMuted = _audio.AreAllMicsMuted();
+                _tray.UpdateIconState(masterMuted, micsMuted);
+            }
 
             if (_zefirGameModeActive && _zefirSenderPid > 0)
             {

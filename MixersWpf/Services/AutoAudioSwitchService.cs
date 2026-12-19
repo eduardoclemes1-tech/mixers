@@ -292,6 +292,39 @@ public static class AutoAudioSwitchService
         return false;
     }
 
+        internal static bool TrySetDefaultEndpointCom(string deviceId, out int lastHr)
+    {
+        lastHr = -1;
+        object? policyObj = null;
+        try
+        {
+            var type = Type.GetTypeFromCLSID(PolicyConfigClsid);
+            if (type == null) return false;
+
+            policyObj = Activator.CreateInstance(type);
+            if (policyObj is not IPolicyConfig policy) return false;
+
+            int hr0 = policy.SetDefaultEndpoint(deviceId, 0); // eConsole
+            int hr1 = policy.SetDefaultEndpoint(deviceId, 1); // eMultimedia
+            int hr2 = policy.SetDefaultEndpoint(deviceId, 2); // eCommunications
+            lastHr = hr1;
+
+            return hr0 == 0 || hr1 == 0 || hr2 == 0;
+        }
+        catch (Exception ex)
+        {
+            App.LogError("AutoAudioSwitchService.TrySetDefaultEndpointCom", ex);
+            return false;
+        }
+        finally
+        {
+            if (policyObj != null && Marshal.IsComObject(policyObj))
+            {
+                try { Marshal.ReleaseComObject(policyObj); } catch { }
+            }
+        }
+    }
+
     public static (bool Ok, string Message, string? AppliedName) SetDefaultDevice(
         string? deviceId,
         string? fallbackName,
@@ -324,38 +357,14 @@ public static class AutoAudioSwitchService
             return (true, $"Áudio já está em {match.Name}", match.Name);
         }
 
-        object? policyObj = null;
-        try
+        if (!TrySetDefaultEndpointCom(match.DeviceId, out int lastHr))
         {
-            var type = Type.GetTypeFromCLSID(PolicyConfigClsid);
-            if (type == null)
-                return (false, "Controlador de áudio do Windows indisponível.", null);
-
-            policyObj = Activator.CreateInstance(type);
-            if (policyObj is not IPolicyConfig policy)
-                return (false, "Interface IPolicyConfig não suportada nesta versão do Windows.", null);
-
-            int hr0 = policy.SetDefaultEndpoint(match.DeviceId, 0); // eConsole
-            int hr1 = policy.SetDefaultEndpoint(match.DeviceId, 1); // eMultimedia
-            int hr2 = policy.SetDefaultEndpoint(match.DeviceId, 2); // eCommunications
-
-            if (hr0 != 0 && hr1 != 0 && hr2 != 0)
-                return (false, $"Windows recusou trocar para {match.Name} (HRESULT 0x{hr1:X8}).", null);
-
-            return (true, $"Áudio alterado para {match.Name}", match.Name);
+            if (lastHr != -1)
+                return (false, $"Windows recusou trocar para {match.Name} (HRESULT 0x{lastHr:X8}).", null);
+            return (false, $"Não foi possível trocar áudio para {match.Name}.", null);
         }
-        catch (Exception ex)
-        {
-            App.LogError("AutoAudioSwitchService.SetDefaultDevice", ex);
-            return (false, $"Erro ao trocar áudio para {match.Name}.", null);
-        }
-        finally
-        {
-            if (policyObj != null && Marshal.IsComObject(policyObj))
-            {
-                try { Marshal.ReleaseComObject(policyObj); } catch { }
-            }
-        }
+
+        return (true, $"Áudio alterado para {match.Name}", match.Name);
     }
 
     public static (bool Ok, string Message, string? AppliedName) ApplyAudioProfile(UserSettings settings, bool toHeadset)
@@ -376,43 +385,13 @@ public static class AutoAudioSwitchService
         return res;
     }
 
-    public static float? GetDeviceMasterVolume(string? deviceId, string? fallbackName)
+    private static bool TryWithRenderDevice<T>(
+        string? deviceId,
+        string? fallbackName,
+        Func<MMDevice, T> action,
+        out T result)
     {
-        if (string.IsNullOrWhiteSpace(deviceId) && string.IsNullOrWhiteSpace(fallbackName))
-            return null;
-
-        try
-        {
-            using var enumerator = new MMDeviceEnumerator();
-            var devices = enumerator.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active);
-            MMDevice? match = null;
-            try
-            {
-                if (!string.IsNullOrWhiteSpace(deviceId))
-                    match = devices.FirstOrDefault(d => d.ID.Equals(deviceId, StringComparison.OrdinalIgnoreCase));
-                if (match == null && !string.IsNullOrWhiteSpace(fallbackName))
-                    match = devices.FirstOrDefault(d => string.Equals(d.FriendlyName?.Trim(), fallbackName.Trim(), StringComparison.OrdinalIgnoreCase));
-
-                if (match == null) return null;
-                return Math.Clamp(match.AudioEndpointVolume.MasterVolumeLevelScalar, 0f, 1f);
-            }
-            finally
-            {
-                foreach (var d in devices)
-                {
-                    try { d.Dispose(); } catch { }
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            App.LogError("AutoAudioSwitchService.GetDeviceMasterVolume", ex);
-            return null;
-        }
-    }
-
-    public static bool SetDeviceMasterVolume(string? deviceId, string? fallbackName, float scalarVolume)
-    {
+        result = default!;
         if (string.IsNullOrWhiteSpace(deviceId) && string.IsNullOrWhiteSpace(fallbackName))
             return false;
 
@@ -420,16 +399,16 @@ public static class AutoAudioSwitchService
         {
             using var enumerator = new MMDeviceEnumerator();
             var devices = enumerator.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active);
-            MMDevice? match = null;
             try
             {
+                MMDevice? match = null;
                 if (!string.IsNullOrWhiteSpace(deviceId))
                     match = devices.FirstOrDefault(d => d.ID.Equals(deviceId, StringComparison.OrdinalIgnoreCase));
                 if (match == null && !string.IsNullOrWhiteSpace(fallbackName))
                     match = devices.FirstOrDefault(d => string.Equals(d.FriendlyName?.Trim(), fallbackName.Trim(), StringComparison.OrdinalIgnoreCase));
 
                 if (match == null) return false;
-                match.AudioEndpointVolume.MasterVolumeLevelScalar = Math.Clamp(scalarVolume, 0f, 1f);
+                result = action(match);
                 return true;
             }
             finally
@@ -442,9 +421,34 @@ public static class AutoAudioSwitchService
         }
         catch (Exception ex)
         {
-            App.LogError("AutoAudioSwitchService.SetDeviceMasterVolume", ex);
+            App.LogError("AutoAudioSwitchService.TryWithRenderDevice", ex);
             return false;
         }
+    }
+
+    public static float? GetDeviceMasterVolume(string? deviceId, string? fallbackName)
+    {
+        return TryWithRenderDevice(
+            deviceId,
+            fallbackName,
+            dev => Math.Clamp(dev.AudioEndpointVolume.MasterVolumeLevelScalar, 0f, 1f),
+            out float vol)
+            ? vol
+            : null;
+    }
+
+    public static bool SetDeviceMasterVolume(string? deviceId, string? fallbackName, float scalarVolume)
+    {
+        float clamped = Math.Clamp(scalarVolume, 0f, 1f);
+        return TryWithRenderDevice(
+            deviceId,
+            fallbackName,
+            dev =>
+            {
+                dev.AudioEndpointVolume.MasterVolumeLevelScalar = clamped;
+                return true;
+            },
+            out _);
     }
 
     public static bool IsVoiceCallActive(
@@ -462,73 +466,81 @@ public static class AutoAudioSwitchService
             return false;
 
         Dictionary<uint, ProcessSnapEntry>? pidMap = procSnapshot;
+        bool found = false;
 
         try
         {
             using var enumerator = new MMDeviceEnumerator();
             var devices = enumerator.EnumerateAudioEndPoints(DataFlow.Capture, DeviceState.Active);
-            foreach (var dev in devices)
+            try
             {
-                try
+                foreach (var dev in devices)
                 {
-                    var mgr = dev.AudioSessionManager;
-                    mgr.RefreshSessions();
-                    var sessions = mgr.Sessions;
-                    if (sessions == null) continue;
-
-                    for (int s = 0; s < sessions.Count; s++)
+                    if (found) break;
+                    try
                     {
-                        AudioSessionControl? ctl = null;
-                        try
+                        var mgr = dev.AudioSessionManager;
+                        mgr.RefreshSessions();
+                        var sessions = mgr.Sessions;
+                        if (sessions == null) continue;
+
+                        for (int s = 0; s < sessions.Count; s++)
                         {
-                            ctl = sessions[s];
-                            if (ctl == null) continue;
-                            if (ctl.State != AudioSessionState.AudioSessionStateActive)
-                                continue;
-
-                            uint pid = 0;
-                            try { pid = ctl.GetProcessID; } catch { }
-
-                            string? procName = null;
-                            if (pid != 0)
+                            AudioSessionControl? ctl = null;
+                            try
                             {
-                                pidMap ??= OpenAppsService.CaptureProcessSnapshot();
-                                if (pidMap.TryGetValue(pid, out var procEntry) && !string.IsNullOrWhiteSpace(procEntry.ExeName))
+                                ctl = sessions[s];
+                                if (ctl == null) continue;
+                                if (found || ctl.State != AudioSessionState.AudioSessionStateActive)
+                                    continue;
+
+                                uint pid = 0;
+                                try { pid = ctl.GetProcessID; } catch { }
+
+                                string? procName = null;
+                                if (pid != 0)
                                 {
-                                    procName = procEntry.ExeName;
+                                    pidMap ??= OpenAppsService.CaptureProcessSnapshot();
+                                    if (pidMap.TryGetValue(pid, out var procEntry) && !string.IsNullOrWhiteSpace(procEntry.ExeName))
+                                    {
+                                        procName = procEntry.ExeName;
+                                    }
+                                }
+
+                                if (string.IsNullOrWhiteSpace(procName))
+                                {
+                                    string sid = "";
+                                    try { sid = ctl.GetSessionIdentifier ?? ""; } catch { }
+                                    procName = ExtractProcessNameFromSessionId(sid);
+                                }
+
+                                if (!string.IsNullOrWhiteSpace(procName))
+                                {
+                                    string norm = NormalizeProcessName(procName);
+                                    if (!string.IsNullOrEmpty(norm) && watched.Contains(norm))
+                                    {
+                                        voiceAppLabel = GetFriendlyVoiceAppName(norm);
+                                        found = true;
+                                    }
                                 }
                             }
-
-                            if (string.IsNullOrWhiteSpace(procName))
+                            catch
                             {
-                                string sid = "";
-                                try { sid = ctl.GetSessionIdentifier ?? ""; } catch { }
-                                procName = ExtractProcessNameFromSessionId(sid);
                             }
-
-                            if (!string.IsNullOrWhiteSpace(procName))
+                            finally
                             {
-                                string norm = NormalizeProcessName(procName);
-                                if (!string.IsNullOrEmpty(norm) && watched.Contains(norm))
-                                {
-                                    voiceAppLabel = GetFriendlyVoiceAppName(norm);
-                                    return true;
-                                }
+                                try { ctl?.Dispose(); } catch { }
                             }
-                        }
-                        catch
-                        {
-                        }
-                        finally
-                        {
-                            try { ctl?.Dispose(); } catch { }
                         }
                     }
+                    catch
+                    {
+                    }
                 }
-                catch
-                {
-                }
-                finally
+            }
+            finally
+            {
+                foreach (var dev in devices)
                 {
                     try { dev.Dispose(); } catch { }
                 }
@@ -539,17 +551,17 @@ public static class AutoAudioSwitchService
             App.LogError("AutoAudioSwitchService.IsVoiceCallActive", ex);
         }
 
-        return false;
+        return found;
     }
 
-    private static string? ExtractProcessNameFromSessionId(string? sessionId)
+    internal static string? ExtractProcessNameFromSessionId(string? sessionId)
     {
         if (string.IsNullOrWhiteSpace(sessionId)) return null;
         int pipeIdx = sessionId.IndexOf('|');
         if (pipeIdx < 0 || pipeIdx + 1 >= sessionId.Length) return null;
 
         string payload = sessionId[(pipeIdx + 1)..];
-        int pctIdx = payload.IndexOf('%');
+        int pctIdx = payload.IndexOf("%b", StringComparison.OrdinalIgnoreCase);
         if (pctIdx >= 0) payload = payload[..pctIdx];
 
         string norm = NormalizeProcessName(payload);

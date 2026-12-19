@@ -43,13 +43,22 @@ public sealed class OsdWindow : Window
     [DllImport("shell32.dll")]
     private static extern int SHQueryUserNotificationState(out int pquns);
 
+    private static readonly SolidColorBrush CardBorderBrush = CreateFrozenBrush(Color.FromArgb(64, 255, 255, 255));
+    private static readonly SolidColorBrush SubtitleBrush = CreateFrozenBrush(Color.FromRgb(184, 184, 196));
+    private static readonly SolidColorBrush ToneSuccessBrush = CreateFrozenBrush(Color.FromRgb(16, 185, 129));
+    private static readonly SolidColorBrush ToneAudioBrush = CreateFrozenBrush(Color.FromRgb(56, 189, 248));
+    private static readonly SolidColorBrush ToneWarningBrush = CreateFrozenBrush(Color.FromRgb(251, 191, 36));
+    private static readonly FontFamily SegoeUiFont = new("Segoe UI");
+    private static readonly FontFamily Mdl2Font = new("Segoe MDL2 Assets");
+
     private sealed class ToastEntry
     {
         public string GroupKey { get; init; } = "";
         public required Border Card { get; init; }
         public required TextBlock IconText { get; init; }
         public required TextBlock TitleText { get; init; }
-        public TextBlock? SubtitleText { get; init; }
+        public required StackPanel TextStack { get; init; }
+        public TextBlock? SubtitleText { get; set; }
         public required DispatcherTimer Timer { get; init; }
         public bool IsClosing { get; set; }
     }
@@ -96,6 +105,17 @@ public sealed class OsdWindow : Window
         }
         catch { }
     }
+
+    private static TextBlock CreateSubtitleTextBlock(string subtitle) => new()
+    {
+        Text = subtitle,
+        FontFamily = SegoeUiFont,
+        FontSize = 10.2,
+        Foreground = SubtitleBrush,
+        MaxWidth = 285,
+        TextTrimming = TextTrimming.CharacterEllipsis,
+        Margin = new Thickness(0, 1.5, 0, 0)
+    };
 
     private static SolidColorBrush CreateFrozenBrush(Color c)
     {
@@ -165,8 +185,23 @@ public sealed class OsdWindow : Window
             {
                 existing.IconText.Text = mdl2Glyph;
                 existing.TitleText.Text = title;
-                if (existing.SubtitleText != null && subtitle != null)
-                    existing.SubtitleText.Text = subtitle;
+                if (!string.IsNullOrWhiteSpace(subtitle))
+                {
+                    if (existing.SubtitleText == null)
+                    {
+                        existing.SubtitleText = CreateSubtitleTextBlock(subtitle);
+                        existing.TextStack.Children.Add(existing.SubtitleText);
+                    }
+                    else
+                    {
+                        existing.SubtitleText.Text = subtitle;
+                        existing.SubtitleText.Visibility = Visibility.Visible;
+                    }
+                }
+                else if (existing.SubtitleText != null)
+                {
+                    existing.SubtitleText.Visibility = Visibility.Collapsed;
+                }
                 existing.Timer.Stop();
                 existing.Timer.Start();
                 RepositionBottomRight();
@@ -174,20 +209,18 @@ public sealed class OsdWindow : Window
             }
         }
 
-        Color toneColor = tone switch
+        SolidColorBrush stripeBrush = tone switch
         {
-            OsdTone.Success => Color.FromRgb(16, 185, 129),
-            OsdTone.Audio => Color.FromRgb(56, 189, 248),
-            OsdTone.Warning => Color.FromRgb(251, 191, 36),
-            _ => _accentBrush.Color
+            OsdTone.Success => ToneSuccessBrush,
+            OsdTone.Audio => ToneAudioBrush,
+            OsdTone.Warning => ToneWarningBrush,
+            _ => _accentBrush
         };
-        var stripeBrush = CreateFrozenBrush(toneColor);
-        var cardBorderBrush = CreateFrozenBrush(Color.FromArgb(64, 255, 255, 255));
 
         var iconText = new TextBlock
         {
             Text = mdl2Glyph,
-            FontFamily = new FontFamily("Segoe MDL2 Assets"),
+            FontFamily = Mdl2Font,
             FontSize = 15,
             Foreground = stripeBrush,
             VerticalAlignment = VerticalAlignment.Center,
@@ -198,7 +231,7 @@ public sealed class OsdWindow : Window
         var titleText = new TextBlock
         {
             Text = title,
-            FontFamily = new FontFamily("Segoe UI"),
+            FontFamily = SegoeUiFont,
             FontSize = 12.2,
             FontWeight = FontWeights.SemiBold,
             Foreground = Brushes.White,
@@ -210,16 +243,7 @@ public sealed class OsdWindow : Window
         TextBlock? subText = null;
         if (!string.IsNullOrWhiteSpace(subtitle))
         {
-            subText = new TextBlock
-            {
-                Text = subtitle,
-                FontFamily = new FontFamily("Segoe UI"),
-                FontSize = 10.2,
-                Foreground = CreateFrozenBrush(Color.FromRgb(184, 184, 196)),
-                MaxWidth = 285,
-                TextTrimming = TextTrimming.CharacterEllipsis,
-                Margin = new Thickness(0, 1.5, 0, 0)
-            };
+            subText = CreateSubtitleTextBlock(subtitle);
             textStack.Children.Add(subText);
         }
 
@@ -245,7 +269,7 @@ public sealed class OsdWindow : Window
         var card = new Border
         {
             Background = _bgBrush,
-            BorderBrush = cardBorderBrush,
+            BorderBrush = CardBorderBrush,
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(8),
             Padding = new Thickness(0, 8, 13, 8),
@@ -268,6 +292,7 @@ public sealed class OsdWindow : Window
             Card = card,
             IconText = iconText,
             TitleText = titleText,
+            TextStack = textStack,
             SubtitleText = subText,
             Timer = timer
         };
