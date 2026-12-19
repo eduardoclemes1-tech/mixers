@@ -27,6 +27,11 @@ public class UserSettings
     public bool AutoAudioSwitchOnGame { get; set; } = false;
     public bool AutoAudioSwitchOnVoiceCall { get; set; } = false;
     public bool AutoAudioOnlyRestoreIfSwitched { get; set; } = true;
+    public string AutoAudioResponseMode { get; set; } = "fast"; // "fast" (0.5s + eventos), "balanced" (1.5s), "eco" (2.5s)
+    public int AutoAudioCallGraceSeconds { get; set; } = 1; // 0, 1, 2, 5
+    public bool AutoAudioRememberProfileVolume { get; set; } = false;
+    public float GameProfileMasterVolume { get; set; } = -1f; // -1 = não salvo
+    public float DesktopProfileMasterVolume { get; set; } = -1f; // -1 = não salvo
     public string GameAudioDeviceId { get; set; } = "";
     public string GameAudioDeviceName { get; set; } = "";
     public string DesktopAudioDeviceId { get; set; } = "";
@@ -36,6 +41,7 @@ public class UserSettings
     public string DesktopMicDeviceId { get; set; } = "";
     public string DesktopMicDeviceName { get; set; } = "";
     public HashSet<string> WatchedGameProcesses { get; set; } = CreateDefaultWatchedGames();
+    public HashSet<string> WatchedVoiceCallProcesses { get; set; } = CreateDefaultWatchedVoiceApps();
 
     public Dictionary<string, float> SavedAppVolumes { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<string, bool> SavedAppMutes { get; set; } = new(StringComparer.OrdinalIgnoreCase);
@@ -62,6 +68,20 @@ public class UserSettings
         "RobloxPlayerBeta",
         "Marvel-Win64-Shipping",
         "bf2042"
+    };
+
+    public static HashSet<string> CreateDefaultWatchedVoiceApps() => new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Discord",
+        "DiscordPTB",
+        "DiscordCanary",
+        "DiscordSystemHelper",
+        "Vesktop",
+        "ArmCord",
+        "ts3client_win64",
+        "ts3client_win32",
+        "ts5client_win64",
+        "TeamSpeak"
     };
 }
 
@@ -125,6 +145,27 @@ public class SettingsService
         s.GameMicDeviceName ??= "";
         s.DesktopMicDeviceId ??= "";
         s.DesktopMicDeviceName ??= "";
+
+        string mode = (s.AutoAudioResponseMode ?? "fast").Trim().ToLowerInvariant();
+        s.AutoAudioResponseMode = mode is "fast" or "balanced" or "eco" ? mode : "fast";
+        s.AutoAudioCallGraceSeconds = s.AutoAudioCallGraceSeconds is 0 or 1 or 2 or 5 ? s.AutoAudioCallGraceSeconds : 1;
+        s.GameProfileMasterVolume = s.GameProfileMasterVolume >= 0f ? Math.Clamp(s.GameProfileMasterVolume, 0f, 1f) : -1f;
+        s.DesktopProfileMasterVolume = s.DesktopProfileMasterVolume >= 0f ? Math.Clamp(s.DesktopProfileMasterVolume, 0f, 1f) : -1f;
+
+        if (s.WatchedVoiceCallProcesses == null)
+        {
+            s.WatchedVoiceCallProcesses = UserSettings.CreateDefaultWatchedVoiceApps();
+        }
+        else
+        {
+            var calls = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string c in s.WatchedVoiceCallProcesses)
+            {
+                if (!string.IsNullOrWhiteSpace(c))
+                    calls.Add(c.Trim());
+            }
+            s.WatchedVoiceCallProcesses = calls;
+        }
 
         if (s.WatchedGameProcesses == null)
         {

@@ -61,6 +61,7 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _sessionTimer;
     private readonly DispatcherTimer _meterTimer;
     private readonly DispatcherTimer _bgMonitorTimer;
+    private readonly DispatcherTimer _captureAutoAudioTimer;
     private readonly DispatcherTimer _settingsSaveTimer;
     private readonly DispatcherTimer _realtimeRefreshTimer;
 
@@ -212,7 +213,15 @@ public partial class MainWindow : Window
 
         _audio.SessionsChanged += OnAudioSessionsChanged;
         _audio.DevicesChanged += OnAudioDevicesChanged;
+        _audio.CaptureActivityChanged += OnCaptureActivityChanged;
         _windowWatcher = new WindowEventWatcher(OnOpenWindowsChanged);
+
+        _captureAutoAudioTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(160) };
+        _captureAutoAudioTimer.Tick += (_, _) =>
+        {
+            _captureAutoAudioTimer.Stop();
+            _ = RunBackgroundAudioAutomationsAsync(forceSessionScan: false);
+        };
 
         _meterTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(55) };
         _meterTimer.Tick += (_, _) =>
@@ -573,12 +582,20 @@ public partial class MainWindow : Window
         SystemEvents.UserPreferenceChanged -= OnSystemUserPreferenceChanged;
         _audio.SessionsChanged -= OnAudioSessionsChanged;
         _audio.DevicesChanged -= OnAudioDevicesChanged;
+        _audio.CaptureActivityChanged -= OnCaptureActivityChanged;
         _windowWatcher.Dispose();
         _realtimeRefreshTimer.Stop();
+        _captureAutoAudioTimer.Stop();
         _settingsSaveTimer.Stop();
         _bgMonitorTimer.Stop();
         _sessionTimer.Stop();
         _meterTimer.Stop();
+        if (_autoAudioSwitchedReason != null &&
+            (_autoAudioRestorable || !_settings.Settings.AutoAudioOnlyRestoreIfSwitched) &&
+            !string.IsNullOrWhiteSpace(_settings.Settings.DesktopAudioDeviceId))
+        {
+            ApplyProfileAndVolume(_settings.Settings, toHeadset: false, saveSettings: false);
+        }
         RestoreDuckedVolumes();
         RestoreZefirDuckedVolumes();
         _zefirBridge.Dispose();

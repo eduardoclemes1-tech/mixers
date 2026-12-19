@@ -401,6 +401,9 @@ public partial class MainWindow
         CycleOutputHotkeyBtn.Background = SubtleButtonBrush;
         CycleOutputHotkeyBtn.Foreground = PrimaryTextBrush;
         CycleOutputHotkeyBtn.Content = string.IsNullOrEmpty(cycleLbl) ? "Clique para definir" : cycleLbl;
+        AutoAudioShortcutBtn.Content = string.IsNullOrEmpty(cycleLbl)
+            ? "Atalho Fone ↔ Caixa: definir"
+            : $"Atalho Fone ↔ Caixa: {cycleLbl}";
     }
 
     // ------------------------------------------------------------------

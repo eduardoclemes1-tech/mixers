@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using NAudio.CoreAudioApi;
+using NAudio.CoreAudioApi.Interfaces;
 
 namespace Mixers.Services;
 
@@ -23,29 +24,47 @@ public sealed class AudioEndpointOption
 /// <summary>
 /// Troca Automática de Áudio 100% nativa (Headset ↔ Caixa de Som + Microfone opcional):
 /// - Reaproveita IPolicyConfig (AudioService.cs) e OpenAppsService.CaptureProcessSnapshot() (0% risco anti-cheat).
-/// - Cria e descarta MMDeviceEnumerator/COM localmente por chamada para thread-safety em Task.Run.
-/// - Detecta chamadas de voz ativas (Discord/PTB/Canary, Vesktop, ArmCord, TeamSpeak 3/5) via sessão WASAPI de captura.
+/// - Usa exclusivamente NAudio.CoreAudioApi.MMDeviceEnumerator (sem duplicar COM CLSID BCDE0395, evitando InvalidCastException).
+/// - Detecta chamadas de voz ativas (Discord/PTB/Canary/SystemHelper, Vesktop, ArmCord, TeamSpeak 3/5 e apps extras) via sessão WASAPI de captura.
 /// </summary>
 public static class AutoAudioSwitchService
 {
-    private const uint DeviceStateActive = 0x00000001;
-    private const uint ClsCtxAll = 23;
-    private const int AudioSessionStateActive = 1;
-
     private static readonly Guid PolicyConfigClsid = new("870af99c-171d-4f9e-af0d-e63df40c2bc9");
-    private static readonly Guid IidAudioSessionManager2 = new("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F");
 
-    private static readonly Dictionary<string, string> VoiceCallProcesses = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly Dictionary<string, string> FriendlyVoiceCallNames = new(StringComparer.OrdinalIgnoreCase)
     {
         ["Discord"] = "Discord",
         ["DiscordPTB"] = "Discord PTB",
         ["DiscordCanary"] = "Discord Canary",
+        ["DiscordSystemHelper"] = "Discord",
         ["Vesktop"] = "Vesktop",
         ["ArmCord"] = "ArmCord",
         ["ts3client_win64"] = "TeamSpeak 3",
         ["ts3client_win32"] = "TeamSpeak 3",
         ["ts5client_win64"] = "TeamSpeak 5",
-        ["TeamSpeak"] = "TeamSpeak"
+        ["TeamSpeak"] = "TeamSpeak",
+        ["WhatsApp"] = "WhatsApp",
+        ["WhatsApp.Root"] = "WhatsApp",
+        ["ms-teams"] = "Teams",
+        ["Teams"] = "Teams",
+        ["Zoom"] = "Zoom",
+        ["Telegram"] = "Telegram",
+        ["Skype"] = "Skype",
+        ["slack"] = "Slack"
+    };
+
+    private static readonly HashSet<string> DefaultVoiceCallProcesses = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Discord",
+        "DiscordPTB",
+        "DiscordCanary",
+        "DiscordSystemHelper",
+        "Vesktop",
+        "ArmCord",
+        "ts3client_win64",
+        "ts3client_win32",
+        "ts5client_win64",
+        "TeamSpeak"
     };
 
     private static readonly Dictionary<string, string[]> GameProcessAliases = new(StringComparer.OrdinalIgnoreCase)
@@ -84,84 +103,23 @@ public static class AutoAudioSwitchService
         ["bf2042"] = "Battlefield 2042"
     };
 
-    private enum EDataFlow
+    public static string GetFriendlyVoiceAppName(string? processName)
     {
-        Render = 0,
-        Capture = 1
+        string norm = NormalizeProcessName(processName);
+        if (string.IsNullOrEmpty(norm)) return "Call";
+
+        if (FriendlyVoiceCallNames.TryGetValue(norm, out string? friendly))
+            return friendly;
+
+        return norm;
     }
 
-    [ComImport]
-    [Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")]
-    private class MMDeviceEnumeratorCom { }
-
-    [ComImport]
-    [Guid("A95664D2-9614-4F35-A746-DE8DB63617E6")]
-    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IMMDeviceEnumeratorCom
+    public static int GetResponseIntervalMs(string? mode) => (mode ?? "").Trim().ToLowerInvariant() switch
     {
-        [PreserveSig] int EnumAudioEndpoints(EDataFlow dataFlow, uint dwStateMask, out IMMDeviceCollectionCom ppDevices);
-        [PreserveSig] int GetDefaultAudioEndpoint(EDataFlow dataFlow, int role, out IMMDeviceCom ppEndpoint);
-    }
-
-    [ComImport]
-    [Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E")]
-    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IMMDeviceCollectionCom
-    {
-        [PreserveSig] int GetCount(out uint pcDevices);
-        [PreserveSig] int Item(uint nDevice, out IMMDeviceCom ppDevice);
-    }
-
-    [ComImport]
-    [Guid("D666063F-1587-4E43-81F1-B948E807363F")]
-    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IMMDeviceCom
-    {
-        [PreserveSig] int Activate(ref Guid iid, uint dwClsCtx, IntPtr pActivationParams, [MarshalAs(UnmanagedType.IUnknown)] out object ppInterface);
-        [PreserveSig] int OpenPropertyStore(uint stgmAccess, out IntPtr ppProperties);
-        [PreserveSig] int GetId([MarshalAs(UnmanagedType.LPWStr)] out string ppstrId);
-        [PreserveSig] int GetState(out uint pdwState);
-    }
-
-    [ComImport]
-    [Guid("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F")]
-    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IAudioSessionManager2Com
-    {
-        [PreserveSig] int GetAudioSessionControl(IntPtr audioSessionGuid, uint streamFlags, out IntPtr sessionControl);
-        [PreserveSig] int GetSimpleAudioVolume(IntPtr audioSessionGuid, uint streamFlags, out IntPtr audioVolume);
-        [PreserveSig] int GetSessionEnumerator(out IAudioSessionEnumeratorCom sessionEnum);
-    }
-
-    [ComImport]
-    [Guid("E2F5BB11-0570-40CA-ACDD-3AA01277DEE8")]
-    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IAudioSessionEnumeratorCom
-    {
-        [PreserveSig] int GetCount(out int sessionCount);
-        [PreserveSig] int GetSession(int sessionIndex, [MarshalAs(UnmanagedType.IUnknown)] out object session);
-    }
-
-    [ComImport]
-    [Guid("BFB7FF88-7239-4FC9-8FA2-07C950BE9C6D")]
-    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IAudioSessionControl2Com
-    {
-        [PreserveSig] int GetState(out int state);
-        [PreserveSig] int GetDisplayName([MarshalAs(UnmanagedType.LPWStr)] out string displayName);
-        [PreserveSig] int SetDisplayName([MarshalAs(UnmanagedType.LPWStr)] string value, ref Guid eventContext);
-        [PreserveSig] int GetIconPath([MarshalAs(UnmanagedType.LPWStr)] out string path);
-        [PreserveSig] int SetIconPath([MarshalAs(UnmanagedType.LPWStr)] string value, ref Guid eventContext);
-        [PreserveSig] int GetGroupingParam(out Guid groupingParam);
-        [PreserveSig] int SetGroupingParam(ref Guid overrideValue, ref Guid eventContext);
-        [PreserveSig] int RegisterAudioSessionNotification(IntPtr newNotifications);
-        [PreserveSig] int UnregisterAudioSessionNotification(IntPtr newNotifications);
-        [PreserveSig] int GetSessionIdentifier([MarshalAs(UnmanagedType.LPWStr)] out string retVal);
-        [PreserveSig] int GetSessionInstanceIdentifier([MarshalAs(UnmanagedType.LPWStr)] out string retVal);
-        [PreserveSig] int GetProcessId(out uint retVal);
-        [PreserveSig] int IsSystemSoundsSession();
-        [PreserveSig] int SetDuckingPreference(bool optOut);
-    }
+        "balanced" => 1500,
+        "eco" => 2500,
+        _ => 500
+    };
 
     public static string NormalizeProcessName(string? rawInput)
     {
@@ -418,80 +376,161 @@ public static class AutoAudioSwitchService
         return res;
     }
 
+    public static float? GetDeviceMasterVolume(string? deviceId, string? fallbackName)
+    {
+        if (string.IsNullOrWhiteSpace(deviceId) && string.IsNullOrWhiteSpace(fallbackName))
+            return null;
+
+        try
+        {
+            using var enumerator = new MMDeviceEnumerator();
+            var devices = enumerator.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active);
+            MMDevice? match = null;
+            try
+            {
+                if (!string.IsNullOrWhiteSpace(deviceId))
+                    match = devices.FirstOrDefault(d => d.ID.Equals(deviceId, StringComparison.OrdinalIgnoreCase));
+                if (match == null && !string.IsNullOrWhiteSpace(fallbackName))
+                    match = devices.FirstOrDefault(d => string.Equals(d.FriendlyName?.Trim(), fallbackName.Trim(), StringComparison.OrdinalIgnoreCase));
+
+                if (match == null) return null;
+                return Math.Clamp(match.AudioEndpointVolume.MasterVolumeLevelScalar, 0f, 1f);
+            }
+            finally
+            {
+                foreach (var d in devices)
+                {
+                    try { d.Dispose(); } catch { }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            App.LogError("AutoAudioSwitchService.GetDeviceMasterVolume", ex);
+            return null;
+        }
+    }
+
+    public static bool SetDeviceMasterVolume(string? deviceId, string? fallbackName, float scalarVolume)
+    {
+        if (string.IsNullOrWhiteSpace(deviceId) && string.IsNullOrWhiteSpace(fallbackName))
+            return false;
+
+        try
+        {
+            using var enumerator = new MMDeviceEnumerator();
+            var devices = enumerator.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active);
+            MMDevice? match = null;
+            try
+            {
+                if (!string.IsNullOrWhiteSpace(deviceId))
+                    match = devices.FirstOrDefault(d => d.ID.Equals(deviceId, StringComparison.OrdinalIgnoreCase));
+                if (match == null && !string.IsNullOrWhiteSpace(fallbackName))
+                    match = devices.FirstOrDefault(d => string.Equals(d.FriendlyName?.Trim(), fallbackName.Trim(), StringComparison.OrdinalIgnoreCase));
+
+                if (match == null) return false;
+                match.AudioEndpointVolume.MasterVolumeLevelScalar = Math.Clamp(scalarVolume, 0f, 1f);
+                return true;
+            }
+            finally
+            {
+                foreach (var d in devices)
+                {
+                    try { d.Dispose(); } catch { }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            App.LogError("AutoAudioSwitchService.SetDeviceMasterVolume", ex);
+            return false;
+        }
+    }
+
     public static bool IsVoiceCallActive(
         Dictionary<uint, ProcessSnapEntry>? procSnapshot,
         IReadOnlySet<string>? runningProcessNames,
-        out string? voiceAppLabel)
+        out string? voiceAppLabel,
+        IReadOnlySet<string>? watchedVoiceApps = null)
     {
         voiceAppLabel = null;
-        if (runningProcessNames != null && !VoiceCallProcesses.Keys.Any(runningProcessNames.Contains))
+        var watched = (watchedVoiceApps != null && watchedVoiceApps.Count > 0)
+            ? watchedVoiceApps
+            : DefaultVoiceCallProcesses;
+
+        if (runningProcessNames != null && !watched.Any(runningProcessNames.Contains))
             return false;
 
-        IMMDeviceEnumeratorCom? enumerator = null;
-        IMMDeviceCollectionCom? collection = null;
         Dictionary<uint, ProcessSnapEntry>? pidMap = procSnapshot;
 
         try
         {
-            enumerator = (IMMDeviceEnumeratorCom)new MMDeviceEnumeratorCom();
-            if (enumerator.EnumAudioEndpoints(EDataFlow.Capture, DeviceStateActive, out collection) != 0 || collection == null)
-                return false;
-
-            if (collection.GetCount(out uint count) != 0 || count == 0)
-                return false;
-
-            for (uint i = 0; i < count; i++)
+            using var enumerator = new MMDeviceEnumerator();
+            var devices = enumerator.EnumerateAudioEndPoints(DataFlow.Capture, DeviceState.Active);
+            foreach (var dev in devices)
             {
-                if (collection.Item(i, out var dev) != 0 || dev == null) continue;
-                object? mgrObj = null;
-                IAudioSessionEnumeratorCom? sesEnum = null;
                 try
                 {
-                    Guid iid = IidAudioSessionManager2;
-                    if (dev.Activate(ref iid, ClsCtxAll, IntPtr.Zero, out mgrObj) != 0 || mgrObj is not IAudioSessionManager2Com mgr)
-                        continue;
+                    var mgr = dev.AudioSessionManager;
+                    mgr.RefreshSessions();
+                    var sessions = mgr.Sessions;
+                    if (sessions == null) continue;
 
-                    if (mgr.GetSessionEnumerator(out sesEnum) != 0 || sesEnum == null)
-                        continue;
-
-                    if (sesEnum.GetCount(out int sessionCount) != 0 || sessionCount <= 0)
-                        continue;
-
-                    for (int s = 0; s < sessionCount; s++)
+                    for (int s = 0; s < sessions.Count; s++)
                     {
-                        if (sesEnum.GetSession(s, out var sessionObj) != 0 || sessionObj == null) continue;
+                        AudioSessionControl? ctl = null;
                         try
                         {
-                            if (sessionObj is not IAudioSessionControl2Com ctl)
+                            ctl = sessions[s];
+                            if (ctl == null) continue;
+                            if (ctl.State != AudioSessionState.AudioSessionStateActive)
                                 continue;
 
-                            if (ctl.GetState(out int state) != 0 || state != AudioSessionStateActive)
-                                continue;
+                            uint pid = 0;
+                            try { pid = ctl.GetProcessID; } catch { }
 
-                            if (ctl.GetProcessId(out uint pid) != 0 || pid == 0)
-                                continue;
-
-                            pidMap ??= OpenAppsService.CaptureProcessSnapshot();
-                            if (!pidMap.TryGetValue(pid, out var procEntry) || string.IsNullOrWhiteSpace(procEntry.ExeName))
-                                continue;
-
-                            if (VoiceCallProcesses.TryGetValue(procEntry.ExeName, out string? label))
+                            string? procName = null;
+                            if (pid != 0)
                             {
-                                voiceAppLabel = label;
-                                return true;
+                                pidMap ??= OpenAppsService.CaptureProcessSnapshot();
+                                if (pidMap.TryGetValue(pid, out var procEntry) && !string.IsNullOrWhiteSpace(procEntry.ExeName))
+                                {
+                                    procName = procEntry.ExeName;
+                                }
                             }
+
+                            if (string.IsNullOrWhiteSpace(procName))
+                            {
+                                string sid = "";
+                                try { sid = ctl.GetSessionIdentifier ?? ""; } catch { }
+                                procName = ExtractProcessNameFromSessionId(sid);
+                            }
+
+                            if (!string.IsNullOrWhiteSpace(procName))
+                            {
+                                string norm = NormalizeProcessName(procName);
+                                if (!string.IsNullOrEmpty(norm) && watched.Contains(norm))
+                                {
+                                    voiceAppLabel = GetFriendlyVoiceAppName(norm);
+                                    return true;
+                                }
+                            }
+                        }
+                        catch
+                        {
                         }
                         finally
                         {
-                            if (Marshal.IsComObject(sessionObj)) Marshal.ReleaseComObject(sessionObj);
+                            try { ctl?.Dispose(); } catch { }
                         }
                     }
                 }
+                catch
+                {
+                }
                 finally
                 {
-                    if (sesEnum != null && Marshal.IsComObject(sesEnum)) Marshal.ReleaseComObject(sesEnum);
-                    if (mgrObj != null && Marshal.IsComObject(mgrObj)) Marshal.ReleaseComObject(mgrObj);
-                    if (Marshal.IsComObject(dev)) Marshal.ReleaseComObject(dev);
+                    try { dev.Dispose(); } catch { }
                 }
             }
         }
@@ -499,13 +538,22 @@ public static class AutoAudioSwitchService
         {
             App.LogError("AutoAudioSwitchService.IsVoiceCallActive", ex);
         }
-        finally
-        {
-            if (collection != null && Marshal.IsComObject(collection)) Marshal.ReleaseComObject(collection);
-            if (enumerator != null && Marshal.IsComObject(enumerator)) Marshal.ReleaseComObject(enumerator);
-        }
 
         return false;
+    }
+
+    private static string? ExtractProcessNameFromSessionId(string? sessionId)
+    {
+        if (string.IsNullOrWhiteSpace(sessionId)) return null;
+        int pipeIdx = sessionId.IndexOf('|');
+        if (pipeIdx < 0 || pipeIdx + 1 >= sessionId.Length) return null;
+
+        string payload = sessionId[(pipeIdx + 1)..];
+        int pctIdx = payload.IndexOf('%');
+        if (pctIdx >= 0) payload = payload[..pctIdx];
+
+        string norm = NormalizeProcessName(payload);
+        return string.IsNullOrWhiteSpace(norm) ? null : norm;
     }
 
     private static List<AudioEndpointOption> EnumerateEndpoints(DataFlow flow, bool isCapture)

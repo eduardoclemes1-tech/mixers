@@ -316,7 +316,7 @@
 
                         <TextBlock x:Name="VersionBadgeText"
                                    Grid.Column="2"
-                                   Text="v3.1.0"
+                                   Text="v3.2.0"
                                    Foreground="#9A9AA6"
                                    FontFamily="Segoe UI"
                                    FontSize="10.8"
@@ -438,9 +438,55 @@
                                                       Style="{StaticResource ModernCheckBoxStyle}"
                                                       Content="Só voltar p/ caixa se o Mixers trocou"
                                                       FontSize="10.2"
-                                                      Margin="0,0,0,9"
+                                                      Margin="0,0,0,6"
                                                       ToolTip="Se você já estava usando o fone manualmente antes do jogo/call, o Mixers respeita sua escolha e não joga de volta para a caixa."
                                                       Click="AutoAudioOnlyRestoreCheck_Click"/>
+
+                                            <CheckBox x:Name="AutoAudioRememberVolCheck"
+                                                      Style="{StaticResource ModernCheckBoxStyle}"
+                                                      Content="Lembrar volume separado (Fone / Caixa)"
+                                                      FontSize="10.2"
+                                                      Margin="0,0,0,3"
+                                                      ToolTip="Salva o volume Master do fone e da caixa separadamente para evitar som alto ao voltar para a caixa."
+                                                      Click="AutoAudioRememberVolCheck_Click"/>
+
+                                            <TextBlock x:Name="ProfileVolumesHintText"
+                                                       Visibility="Collapsed"
+                                                       Text="Salvo: Fone -- · Caixa --"
+                                                       Foreground="#8E8E9A"
+                                                       FontFamily="Segoe UI"
+                                                       FontSize="8.9"
+                                                       Margin="22,0,0,7"/>
+
+                                            <Grid Margin="0,3,0,7">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="6"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Grid.Column="0">
+                                                    <TextBlock Text="Velocidade de resposta" Foreground="#9A9AA6" FontFamily="Segoe UI" FontSize="9" Margin="0,0,0,3"/>
+                                                    <Button x:Name="AutoAudioSpeedBtn"
+                                                            Content="⚡ Rápido (0,5s)"
+                                                            Style="{StaticResource PillButtonStyle}"
+                                                            FontSize="9.1"
+                                                            Height="24"
+                                                            Padding="6,2"
+                                                            ToolTip="Alterna entre Rápido (0,5s + eventos), Normal (1,5s) e Leve (2,5s)."
+                                                            Click="AutoAudioSpeedBtn_Click"/>
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="2">
+                                                    <TextBlock Text="Voltar após sair da call" Foreground="#9A9AA6" FontFamily="Segoe UI" FontSize="9" Margin="0,0,0,3"/>
+                                                    <Button x:Name="AutoAudioGraceBtn"
+                                                            Content="1s"
+                                                            Style="{StaticResource PillButtonStyle}"
+                                                            FontSize="9.1"
+                                                            Height="24"
+                                                            Padding="6,2"
+                                                            ToolTip="Tempo de espera ao sair da call antes de voltar para a caixa (0s, 1s, 2s ou 5s)."
+                                                            Click="AutoAudioGraceBtn_Click"/>
+                                                </StackPanel>
+                                            </Grid>
 
                                             <Grid Margin="0,0,0,5">
                                                 <Grid.ColumnDefinitions>
@@ -472,22 +518,42 @@
                                                           SelectionChanged="AutoAudioDeviceCombo_SelectionChanged"/>
                                             </Grid>
 
-                                            <UniformGrid Columns="2">
+                                            <UniformGrid Columns="3">
                                                 <Button x:Name="ToggleMicSwitchRowBtn"
-                                                        Content="Microfone (opcional)"
+                                                        Content="Microfone"
                                                         Style="{StaticResource PillButtonStyle}"
-                                                        FontSize="9.2"
+                                                        FontSize="9"
                                                         Height="25"
-                                                        Margin="0,0,3,0"
+                                                        Padding="4,0"
+                                                        Margin="0,0,2,0"
                                                         Click="ToggleMicSwitchRowBtn_Click"/>
                                                 <Button x:Name="ToggleWatchedGamesBtn"
                                                         Content="Jogos (18)"
                                                         Style="{StaticResource PillButtonStyle}"
-                                                        FontSize="9.2"
+                                                        FontSize="9"
                                                         Height="25"
-                                                        Margin="3,0,0,0"
+                                                        Padding="4,0"
+                                                        Margin="2,0,2,0"
                                                         Click="ToggleWatchedGamesBtn_Click"/>
+                                                <Button x:Name="ToggleWatchedCallsBtn"
+                                                        Content="Calls (10)"
+                                                        Style="{StaticResource PillButtonStyle}"
+                                                        FontSize="9"
+                                                        Height="25"
+                                                        Padding="4,0"
+                                                        Margin="2,0,0,0"
+                                                        Click="ToggleWatchedCallsBtn_Click"/>
                                             </UniformGrid>
+
+                                            <Button x:Name="AutoAudioShortcutBtn"
+                                                    Content="Atalho Fone ↔ Caixa: definir"
+                                                    Style="{StaticResource PillButtonStyle}"
+                                                    FontSize="9"
+                                                    Height="23"
+                                                    Margin="0,6,0,0"
+                                                    HorizontalContentAlignment="Center"
+                                                    ToolTip="Clique para definir ou alterar o atalho global de alternância Fone ↔ Caixa"
+                                                    Click="AutoAudioShortcutBtn_Click"/>
 
                                             <StackPanel x:Name="MicSwitchRow" Visibility="Collapsed" Margin="0,7,0,0">
                                                 <Grid Margin="0,0,0,5">
@@ -569,6 +635,58 @@
                                                               VerticalScrollBarVisibility="Auto"
                                                               HorizontalScrollBarVisibility="Disabled">
                                                     <WrapPanel x:Name="WatchedGamesChipsPanel"/>
+                                                </ScrollViewer>
+                                            </StackPanel>
+
+                                            <StackPanel x:Name="WatchedCallsRow" Visibility="Collapsed" Margin="0,8,0,0">
+                                                <Grid Margin="0,0,0,4">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBox x:Name="NewWatchedCallBox"
+                                                             Grid.Column="0"
+                                                             Style="{StaticResource DarkTextBoxStyle}"
+                                                             Height="25"
+                                                             Padding="7,2"
+                                                             FontSize="9.8"
+                                                             Margin="0,0,4,0"
+                                                             ToolTip="Ex: Discord, WhatsApp, Zoom, Telegram, ms-teams"
+                                                             KeyDown="NewWatchedCallBox_KeyDown"/>
+                                                    <Button x:Name="AddWatchedCallBtn"
+                                                            Grid.Column="1"
+                                                            Content="+"
+                                                            Style="{StaticResource PillButtonStyle}"
+                                                            Background="{DynamicResource AccentBrush}"
+                                                            Foreground="{DynamicResource AccentOnFillBrush}"
+                                                            BorderThickness="0"
+                                                            FontWeight="Bold"
+                                                            Width="26"
+                                                            Height="25"
+                                                            Padding="0"
+                                                            Margin="0,0,4,0"
+                                                            ToolTip="Adicionar app de call à lista"
+                                                            Click="AddWatchedCallBtn_Click"/>
+                                                    <Button x:Name="ResetWatchedCallsBtn"
+                                                            Grid.Column="2"
+                                                            Content="Padrão"
+                                                            Style="{StaticResource PillButtonStyle}"
+                                                            FontSize="9.2"
+                                                            Height="25"
+                                                            Padding="7,2"
+                                                            ToolTip="Restaurar lista padrão de apps de call"
+                                                            Click="ResetWatchedCallsBtn_Click"/>
+                                                </Grid>
+                                                <TextBlock Text="Apps de call (sem .exe), ex: Discord, WhatsApp, Zoom, Telegram"
+                                                           Foreground="#9A9AA6"
+                                                           FontFamily="Segoe UI"
+                                                           FontSize="9"
+                                                           Margin="0,0,0,5"/>
+                                                <ScrollViewer MaxHeight="94"
+                                                              VerticalScrollBarVisibility="Auto"
+                                                              HorizontalScrollBarVisibility="Disabled">
+                                                    <WrapPanel x:Name="WatchedCallsChipsPanel"/>
                                                 </ScrollViewer>
                                             </StackPanel>
 

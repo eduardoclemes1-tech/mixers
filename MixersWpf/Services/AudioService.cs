@@ -88,6 +88,54 @@ public sealed class AudioService : IDisposable
 
     public event Action? SessionsChanged;
     public event Action? DevicesChanged;
+    public event Action? CaptureActivityChanged;
+
+    private sealed class CaptureSessionEventHandler : IAudioSessionEventsHandler
+    {
+        private readonly Action _onChanged;
+
+        public CaptureSessionEventHandler(Action onChanged) => _onChanged = onChanged;
+
+        public void OnVolumeChanged(float volume, bool isMuted) { }
+        public void OnDisplayNameChanged(string displayName) { }
+        public void OnIconPathChanged(string iconPath) { }
+        public void OnChannelVolumeChanged(uint channelCount, IntPtr newVolumes, uint channelIndex) { }
+        public void OnGroupingParamChanged(ref Guid groupingId) { }
+        public void OnStateChanged(AudioSessionState state) => _onChanged();
+        public void OnSessionDisconnected(AudioSessionDisconnectReason disconnectReason) => _onChanged();
+    }
+
+    private sealed class CaptureEndpointEntry : IDisposable
+    {
+        public required MMDevice Device { get; init; }
+        public required AudioSessionManager Manager { get; init; }
+        public required CaptureSessionEventHandler EventHandler { get; init; }
+        public AudioSessionManager.SessionCreatedDelegate? SessionCreatedHandler { get; set; }
+        public List<AudioSessionControl> Sessions { get; } = new();
+
+        public void Dispose()
+        {
+            try
+            {
+                if (SessionCreatedHandler != null)
+                {
+                    Manager.OnSessionCreated -= SessionCreatedHandler;
+                    SessionCreatedHandler = null;
+                }
+            }
+            catch { }
+
+            foreach (var s in Sessions)
+            {
+                try { s.UnRegisterEventClient(EventHandler); } catch { }
+                try { s.Dispose(); } catch { }
+            }
+            Sessions.Clear();
+
+            try { Manager.Dispose(); } catch { }
+            try { Device.Dispose(); } catch { }
+        }
+    }
 
     private sealed class RenderEndpointEntry : IDisposable
     {
@@ -238,6 +286,7 @@ public sealed class AudioService : IDisposable
     private readonly MMDeviceEnumerator _enumerator = new();
     private readonly EndpointNotificationClient _notificationClient;
     private readonly List<RenderEndpointEntry> _renderEndpoints = new();
+    private readonly List<CaptureEndpointEntry> _captureEndpoints = new();
     private MMDevice? _defaultOutput;
     private string _defaultOutputId = "";
     private volatile bool _endpointsDirty = true;
@@ -410,6 +459,91 @@ public sealed class AudioService : IDisposable
         {
             _defaultOutput = _renderEndpoints[0].Device;
             _defaultOutputId = _renderEndpoints[0].DeviceId;
+        }
+
+        RebuildCaptureEndpoints();
+    }
+
+    private void RebuildCaptureEndpoints()
+    {
+        foreach (var ep in _captureEndpoints)
+        {
+            ep.Dispose();
+        }
+        _captureEndpoints.Clear();
+
+        try
+        {
+            var devices = _enumerator.EnumerateAudioEndPoints(DataFlow.Capture, DeviceState.Active);
+            foreach (var dev in devices)
+            {
+                try
+                {
+                    var mgr = dev.AudioSessionManager;
+                    var eventHandler = new CaptureSessionEventHandler(() => CaptureActivityChanged?.Invoke());
+                    var entry = new CaptureEndpointEntry
+                    {
+                        Device = dev,
+                        Manager = mgr,
+                        EventHandler = eventHandler
+                    };
+
+                    try
+                    {
+                        mgr.RefreshSessions();
+                        var sessions = mgr.Sessions;
+                        if (sessions != null)
+                        {
+                            for (int i = 0; i < sessions.Count; i++)
+                            {
+                                try
+                                {
+                                    var s = sessions[i];
+                                    if (s == null) continue;
+                                    try { s.RegisterEventClient(eventHandler); } catch { }
+                                    entry.Sessions.Add(s);
+                                }
+                                catch { }
+                            }
+                        }
+                    }
+                    catch { }
+
+                    AudioSessionManager.SessionCreatedDelegate handler = (_, newSession) =>
+                    {
+                        try
+                        {
+                            if (newSession != null)
+                            {
+                                var ctrl = new AudioSessionControl(newSession);
+                                try { ctrl.RegisterEventClient(eventHandler); } catch { }
+                                lock (entry.Sessions)
+                                {
+                                    entry.Sessions.Add(ctrl);
+                                }
+                            }
+                        }
+                        catch { }
+                        CaptureActivityChanged?.Invoke();
+                    };
+
+                    try
+                    {
+                        mgr.OnSessionCreated += handler;
+                        entry.SessionCreatedHandler = handler;
+                    }
+                    catch { }
+
+                    _captureEndpoints.Add(entry);
+                }
+                catch
+                {
+                    try { dev.Dispose(); } catch { }
+                }
+            }
+        }
+        catch
+        {
         }
     }
 
@@ -1074,6 +1208,11 @@ public sealed class AudioService : IDisposable
             ep.Dispose();
         }
         _renderEndpoints.Clear();
+        foreach (var ep in _captureEndpoints)
+        {
+            ep.Dispose();
+        }
+        _captureEndpoints.Clear();
         _defaultOutput = null;
         foreach (var dev in _micCache.Values)
         {

@@ -10,7 +10,7 @@ namespace Mixers;
 
 public partial class App : System.Windows.Application
 {
-    public const string AppVersion = "3.1.0";
+    public const string AppVersion = "3.2.0";
     private const string MutexName = "Mixers_SingleInstance_Mutex_v1";
     private const string ShowEventName = "Mixers_ShowWindow_Event_v1";
     private static readonly object LogLock = new();

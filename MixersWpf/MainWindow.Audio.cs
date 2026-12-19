@@ -295,13 +295,14 @@ public partial class MainWindow
             bool needAutoAudio = _settings.Settings.AutoAudioSwitchOnGame ||
                 _settings.Settings.AutoAudioSwitchOnVoiceCall ||
                 _autoAudioSwitchedReason != null;
+            bool needCallCheckForDuck = _settings.Settings.AutoDuckOnCall && !_settings.Settings.AutoAudioSwitchOnVoiceCall;
             bool needSessionScan = _settings.Settings.AutoDuckOnCall ||
                 (forceSessionScan && (_settings.Settings.RememberAppVolumes || _zefirGameModeActive));
             if (!needAutoAudio && !needSessionScan)
                 return;
 
             Dictionary<uint, ProcessSnapEntry>? procSnap = null;
-            if (needAutoAudio || !_isVisible)
+            if (needAutoAudio || needCallCheckForDuck || !_isVisible)
             {
                 procSnap = await Task.Run(OpenAppsService.CaptureProcessSnapshot);
             }
@@ -309,6 +310,18 @@ public partial class MainWindow
             if (needAutoAudio && procSnap != null)
             {
                 await EvaluateAutoAudioSwitchAsync(procSnap);
+            }
+            else if (needCallCheckForDuck && procSnap != null)
+            {
+                var runningProcs = BuildRunningProcessNamesSet(procSnap);
+                var callCheck = await Task.Run(() =>
+                {
+                    bool active = AutoAudioSwitchService.IsVoiceCallActive(
+                        procSnap, runningProcs, out string? label, _settings.Settings.WatchedVoiceCallProcesses);
+                    return (active, label);
+                });
+                _lastVoiceCallDetected = callCheck.active;
+                _lastVoiceCallAppLabel = callCheck.label;
             }
 
             if (!needSessionScan)
@@ -327,10 +340,11 @@ public partial class MainWindow
 
             if (_settings.Settings.AutoDuckOnCall)
             {
-                bool callActive = sessions.Any(s =>
-                    !s.Muted &&
-                    CallApps.Contains(s.AppId) &&
-                    s.PeakLevel > 0.02f);
+                bool callActive = _lastVoiceCallDetected ||
+                    sessions.Any(s =>
+                        !s.Muted &&
+                        CallApps.Contains(s.AppId) &&
+                        s.PeakLevel > 0.02f);
 
                 if (callActive)
                 {

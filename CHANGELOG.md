@@ -3,6 +3,20 @@
 Todas as mudanças relevantes deste projeto são documentadas neste arquivo.
 O formato segue o padrão [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o versionamento segue [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [3.2.0] - 2026-12-19
+
+### Corrigido
+- **Detecção de call no Discord corrigida (`AutoAudioSwitchService.IsVoiceCallActive`):** eliminada a `System.InvalidCastException` causada pela declaração COM duplicada de `MMDeviceEnumeratorCom` (`BCDE0395-...`) em conflito com o `NAudio.Wasapi`. Agora a leitura de sessões de captura (`DataFlow.Capture`) usa exclusivamente `NAudio.CoreAudioApi.MMDeviceEnumerator`, com fallback por `GetSessionIdentifier` e suporte a `DiscordSystemHelper` (modo experimental de áudio do Discord).
+- **Restauração ao encerrar o app (`MainWindow.xaml.cs`):** devolve automaticamente para a caixa de som (e volume Master Desktop, se ativado) ao fechar o Mixers durante um jogo ou call.
+
+### Adicionado
+- **Transição quase instantânea (Eventos WASAPI de captura + polling de `500 ms`):** `AudioService` agora monitora `OnSessionCreated`, `OnStateChanged` e `OnSessionDisconnected` em todos os dispositivos de microfone (`CaptureActivityChanged`), reagindo em ~160 ms ao entrar/sair de call no Discord.
+- **Velocidade de resposta configurável (`AutoAudioResponseMode`):** alterne entre **Rápido (`0,5s` + eventos)**, **Normal (`1,5s`)** e **Leve (`2,5s`)**.
+- **Retorno após call configurável (`AutoAudioCallGraceSeconds`):** escolha **`0s` (na hora)**, **`1s`**, **`2s`** ou **`5s`** (medidos por relógio real).
+- **Volume Master separado por perfil (`AutoAudioRememberProfileVolume`):** salva e restaura automaticamente o volume do **Fone** e da **Caixa** ao alternar.
+- **Lista editável de apps de Call (`WatchedVoiceCallProcesses`):** adicione/remova aplicativos como Discord, WhatsApp, Zoom, Telegram, Teams, etc., direto no card (igual à lista de jogos).
+- **Botão de atalho rápido Fone ↔ Caixa** no próprio card e integração do **`AutoDuckOnCall`** com a detecção real de microfone.
+
 ## [3.1.0] - 2026-12-16
 
 ### Adicionado

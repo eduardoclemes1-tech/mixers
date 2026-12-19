@@ -218,4 +218,85 @@ public class CoreServicesTests
     {
         Assert.Equal(expected, AutoAudioSwitchService.NormalizeProcessName(input));
     }
+
+    [Fact]
+    public void SettingsService_Load_ValidatesAutoAudioSpeedGraceVolumesAndVoiceApps()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"mixers_voice_test_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            string json = """
+            {
+              "AutoAudioResponseMode": "INVALID",
+              "AutoAudioCallGraceSeconds": 99,
+              "AutoAudioRememberProfileVolume": true,
+              "GameProfileMasterVolume": 1.4,
+              "DesktopProfileMasterVolume": -0.5,
+              "WatchedVoiceCallProcesses": ["Discord", "Zoom", " "]
+            }
+            """;
+            File.WriteAllText(Path.Combine(tempDir, "settings.json"), json);
+
+            var svc = new SettingsService(tempDir);
+            Assert.Equal("fast", svc.Settings.AutoAudioResponseMode);
+            Assert.Equal(1, svc.Settings.AutoAudioCallGraceSeconds);
+            Assert.True(svc.Settings.AutoAudioRememberProfileVolume);
+            Assert.Equal(1.0f, svc.Settings.GameProfileMasterVolume, precision: 3);
+            Assert.Equal(-1.0f, svc.Settings.DesktopProfileMasterVolume, precision: 3);
+            Assert.Equal(2, svc.Settings.WatchedVoiceCallProcesses.Count);
+            Assert.Contains("discord", svc.Settings.WatchedVoiceCallProcesses);
+            Assert.Contains("ZOOM", svc.Settings.WatchedVoiceCallProcesses);
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
+    [Theory]
+    [InlineData("fast", 500)]
+    [InlineData("balanced", 1500)]
+    [InlineData("eco", 2500)]
+    [InlineData("unknown", 500)]
+    [InlineData(null, 500)]
+    public void AutoAudioSwitchService_GetResponseIntervalMs_ReturnsExpectedIntervals(string? mode, int expectedMs)
+    {
+        Assert.Equal(expectedMs, AutoAudioSwitchService.GetResponseIntervalMs(mode));
+    }
+
+    [Theory]
+    [InlineData("Discord", "Discord")]
+    [InlineData("DiscordSystemHelper", "Discord")]
+    [InlineData("DiscordPTB", "Discord PTB")]
+    [InlineData("ts3client_win64", "TeamSpeak 3")]
+    [InlineData("WhatsApp.Root.exe", "WhatsApp")]
+    [InlineData("CustomVoiceApp", "CustomVoiceApp")]
+    public void AutoAudioSwitchService_GetFriendlyVoiceAppName_MapsKnownApps(string raw, string expected)
+    {
+        Assert.Equal(expected, AutoAudioSwitchService.GetFriendlyVoiceAppName(raw));
+    }
+
+    [Fact]
+    public void AutoAudioSwitchService_IsVoiceCallActive_RunsWithoutComInvalidCast()
+    {
+        // Short-circuit com lista vazia
+        bool emptyActive = AutoAudioSwitchService.IsVoiceCallActive(
+            procSnapshot: null,
+            runningProcessNames: new HashSet<string>(StringComparer.OrdinalIgnoreCase),
+            out string? emptyLabel);
+        Assert.False(emptyActive);
+        Assert.Null(emptyLabel);
+
+        // Execução real contra NAudio.CoreAudioApi.MMDeviceEnumerator (sem InvalidCastException)
+        var ex = Record.Exception(() =>
+        {
+            AutoAudioSwitchService.IsVoiceCallActive(
+                procSnapshot: null,
+                runningProcessNames: null,
+                out _,
+                UserSettings.CreateDefaultWatchedVoiceApps());
+        });
+        Assert.Null(ex);
+    }
 }
