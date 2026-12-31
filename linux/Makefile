@@ -66,6 +66,7 @@ TEST_MOC    := $(BUILD_DIR)/moc/tests_CoreServicesTests.moc
 DEPS := $(COMMON_OBJS:.o=.d) $(UI_OBJS:.o=.d) $(MOC_OBJS:.o=.d) $(TEST_OBJ:.o=.d)
 -include $(DEPS)
 
+.DEFAULT_GOAL := all
 .PHONY: all test run install uninstall clean
 
 all: $(TARGET)

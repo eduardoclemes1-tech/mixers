@@ -34,6 +34,7 @@ public:
     static ProcessSnapshot captureProcessSnapshot();
     static QString getProcessExePathSafe(uint32_t pid);
     static QString extractWindowsExeFromCmdline(const QByteArray& rawCmdline);
+    static QString extractExecBinary(const QString& execLine);
 
     static std::tuple<uint32_t, QString, QString> resolveHostProcess(
         uint32_t pid,

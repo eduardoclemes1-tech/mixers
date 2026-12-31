@@ -15,6 +15,8 @@ O formato segue o padrão [Keep a Changelog](https://keepachangelog.com/pt-BR/1.
 - **Responsividade e polimento da UI Linux:** janela redimensionável sem cortes (tanto no Mixer quanto nos Ajustes), correção do botão de saída ativa no cabeçalho com ícone dinâmico e texto completo (`Alto-falante`, `Fones de ouvido`, `Microfone frontal`), `QComboBox` com proteção contra estouro horizontal, acordeão de Troca Automática sem corte vertical e nomes/indicador de qualidade visíveis diretamente em cada linha de app e microfone.
 - **Resolução consolidada de ícones (Linux):** indexação de arquivos `.desktop` por `Exec`, `StartupWMClass`, `Name` e nome do arquivo, limpeza do sufixo ` (deleted)` em binários atualizados e fallback direto em disco (`hicolor`, Flatpak, `pixmaps` e `Adwaita`).
 - **Auto-hide ao clicar fora (Wayland/X11):** reforço com `QGuiApplication::applicationStateChanged` (`Qt::ApplicationInactive`) além de `WindowDeactivate` quando o painel não está fixado.
+- **Descoberta de apps Flatpak / Python & ícones PNG (Linux):** `OpenAppsService` extrai `--command=` de `.desktop` Flatpak e resolve binários de interpretadores (ex.: `python3.13 /app/bin/zapzap`), `AudioService` trata `QtWebEngineProcess`, e `IconService` detecta se `qt6-svg` está ausente para priorizar e indexar ícones PNG em `appstream` e `app-info/icons/flatpak`.
+- **Sincronização automática de atalhos globais no Umbriel (Wayland):** `HotkeyService` valida (`umbriel config validate`), atualiza atomicamente o `~/.config/umbriel/config.toml` e recarrega (`umbriel config-replace`) ao salvar ou limpar qualquer atalho (`Abrir/ocultar`, `Mute mic`, `Alternar saída`), fazendo teclas personalizadas como `F12` funcionarem imediatamente.
 
 ## [3.2.1] - 2026-12-19
 

@@ -380,6 +380,47 @@ private slots:
                 QStringLiteral("firefox"), QString(), QString(), 24);
             QVERIFY(!pm.isNull());
         }
+        if (QFileInfo::exists(QStringLiteral("/var/lib/flatpak/exports/share/applications/com.rtosta.zapzap.desktop"))) {
+            const QPixmap pm = IconService::getAppIcon(
+                QStringLiteral("zapzap"), QString(), QStringLiteral("com.rtosta.zapzap"), 24);
+            QVERIFY(!pm.isNull());
+        }
+    }
+
+    void openAppsService_extractsFlatpakCommandFromExec() {
+        QCOMPARE(OpenAppsService::extractExecBinary(
+                     QStringLiteral("/usr/bin/flatpak run --branch=stable --arch=x86_64 --command=zapzap --file-forwarding com.rtosta.zapzap @@u %u @@")),
+                 QStringLiteral("zapzap"));
+        QCOMPARE(OpenAppsService::extractExecBinary(
+                     QStringLiteral("flatpak run com.spotify.Client %U")),
+                 QStringLiteral("client"));
+        QCOMPARE(OpenAppsService::extractExecBinary(
+                     QStringLiteral("env FOO=bar \"/usr/bin/discord\" --start-minimized")),
+                 QStringLiteral("discord"));
+    }
+
+    void hotkeyService_updateUmbrielKeybindReplacesOnlyMatchingFlag() {
+        const QString sample = QStringLiteral(
+            "[general]\n"
+            "autostart = [\"mixers --minimized\"]\n\n"
+            "[keybinds]\n"
+            "\"Ctrl+Alt+M\" = { action = \"spawn /home/u/.local/bin/mixers --toggle\", repeat = false }\n"
+            "\"Ctrl+Shift+M\" = { action = \"spawn /home/u/.local/bin/mixers --toggle-mic\", repeat = false }\n"
+            "\"Mod+B\" = { action = \"spawn firefox\", repeat = false }\n\n"
+            "[appearance]\n"
+            "blur = true\n");
+
+        const QString updated = HotkeyService::updateUmbrielKeybind(
+            sample, QStringLiteral("--toggle"), QStringLiteral("Win+F12"), QStringLiteral("/home/u/.local/bin/mixers"));
+        QVERIFY(updated.contains(QStringLiteral("\"Mod+F12\" = { action = \"spawn /home/u/.local/bin/mixers --toggle\", repeat = false }")));
+        QVERIFY(!updated.contains(QStringLiteral("\"Ctrl+Alt+M\"")));
+        QVERIFY(updated.contains(QStringLiteral("\"Ctrl+Shift+M\" = { action = \"spawn /home/u/.local/bin/mixers --toggle-mic\", repeat = false }")));
+        QVERIFY(updated.contains(QStringLiteral("autostart = [\"mixers --minimized\"]")));
+
+        const QString cleared = HotkeyService::updateUmbrielKeybind(
+            updated, QStringLiteral("--toggle"), QString(), QStringLiteral("/home/u/.local/bin/mixers"));
+        QVERIFY(!cleared.contains(QStringLiteral("mixers --toggle\"")));
+        QVERIFY(cleared.contains(QStringLiteral("mixers --toggle-mic")));
     }
 };
 

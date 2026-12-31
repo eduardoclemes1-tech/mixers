@@ -6,6 +6,7 @@
 #include <QFileInfo>
 #include <QHash>
 #include <QIcon>
+#include <QImageReader>
 #include <QMutex>
 #include <QMutexLocker>
 #include <QTextStream>
@@ -19,6 +20,7 @@ QHash<QString, QPixmap> g_iconCache;
 bool g_desktopIconsLoaded = false;
 QHash<QString, QString> g_desktopIconMap;
 bool g_iconFilesLoaded = false;
+bool g_svgSupported = false;
 QHash<QString, QString> g_iconFileMap;
 QHash<QString, int> g_iconFilePriority;
 constexpr int kMaxCacheEntries = 200;
@@ -126,28 +128,30 @@ int iconPathScore(const QString& path) {
     const QString low = path.toLower();
     int score = 10;
     if (low.contains(QStringLiteral("/256x256/"))) score = 100;
-    else if (low.contains(QStringLiteral("/512x512/"))) score = 95;
-    else if (low.contains(QStringLiteral("/scalable/"))) score = 92;
-    else if (low.contains(QStringLiteral("/128x128/"))) score = 85;
+    else if (low.contains(QStringLiteral("/512x512/"))) score = 96;
+    else if (low.contains(QStringLiteral("/128x128@2/"))) score = 95;
+    else if (low.contains(QStringLiteral("/128x128/"))) score = 88;
+    else if (low.contains(QStringLiteral("/scalable/"))) score = g_svgSupported ? 92 : 0;
+    else if (low.contains(QStringLiteral("/64x64@2/"))) score = 84;
     else if (low.contains(QStringLiteral("/64x64/"))) score = 70;
     else if (low.contains(QStringLiteral("/48x48/"))) score = 60;
     else if (low.contains(QStringLiteral("/32x32/"))) score = 40;
-    if (low.endsWith(QStringLiteral(".svg"))) score += 4;
-    else if (low.endsWith(QStringLiteral(".png"))) score += 2;
+    if (low.endsWith(QStringLiteral(".png"))) score += 4;
+    else if (low.endsWith(QStringLiteral(".svg"))) score += g_svgSupported ? 3 : -100;
     return score;
 }
 
-void scanIconDirectory(const QString& rootDir) {
+void scanIconDirectory(const QString& rootDir, bool svgSupported) {
     if (!QDir(rootDir).exists()) return;
-    QDirIterator it(rootDir,
-                    { QStringLiteral("*.png"), QStringLiteral("*.svg"), QStringLiteral("*.xpm") },
-                    QDir::Files,
-                    QDirIterator::Subdirectories);
+    QStringList filters = { QStringLiteral("*.png"), QStringLiteral("*.xpm") };
+    if (svgSupported) filters.append(QStringLiteral("*.svg"));
+    QDirIterator it(rootDir, filters, QDir::Files, QDirIterator::Subdirectories);
     while (it.hasNext()) {
         const QString path = it.next();
         const QString stem = QFileInfo(path).completeBaseName().toLower();
         if (stem.isEmpty()) continue;
         const int score = iconPathScore(path);
+        if (score <= 0) continue;
         auto pit = g_iconFilePriority.find(stem);
         if (pit == g_iconFilePriority.end() || score > pit.value()) {
             g_iconFilePriority.insert(stem, score);
@@ -159,6 +163,7 @@ void scanIconDirectory(const QString& rootDir) {
 void ensureIconFilesIndex() {
     if (g_iconFilesLoaded) return;
     g_iconFilesLoaded = true;
+    g_svgSupported = QImageReader::supportedImageFormats().contains("svg");
 
     const QString home = QDir::homePath();
     const QStringList roots = {
@@ -170,7 +175,24 @@ void ensureIconFilesIndex() {
         QStringLiteral("/usr/share/icons/Adwaita/scalable/apps")
     };
     for (const QString& root : roots) {
-        scanIconDirectory(root);
+        scanIconDirectory(root, g_svgSupported);
+    }
+
+    // Also scan Flatpak appstream and installed app-info PNG icons (critical when qt6-svg is absent)
+    const QStringList flatpakRoots = {
+        home + QStringLiteral("/.local/share/flatpak"),
+        QStringLiteral("/var/lib/flatpak")
+    };
+    for (const QString& fpRoot : flatpakRoots) {
+        scanIconDirectory(fpRoot + QStringLiteral("/appstream"), g_svgSupported);
+        const QString appsDir = fpRoot + QStringLiteral("/app");
+        QDir d(appsDir);
+        if (!d.exists()) continue;
+        for (const QString& appId : d.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+            scanIconDirectory(
+                appsDir + QLatin1Char('/') + appId + QStringLiteral("/current/active/files/share/app-info/icons/flatpak"),
+                g_svgSupported);
+        }
     }
 }
 
@@ -235,10 +257,15 @@ QStringList candidateThemeIcons(const QString& appId, const QString& iconName) {
 
 QPixmap loadIconPixmap(const QString& iconSpec, int size) {
     if (iconSpec.isEmpty()) return {};
+    ensureIconFilesIndex();
+
     if (QFileInfo::exists(iconSpec)) {
-        QPixmap pm(iconSpec);
-        if (!pm.isNull()) {
-            return pm.scaled(size, size, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+        const bool isSvg = iconSpec.endsWith(QStringLiteral(".svg"), Qt::CaseInsensitive);
+        if (!isSvg || g_svgSupported) {
+            QPixmap pm(iconSpec);
+            if (!pm.isNull()) {
+                return pm.scaled(size, size, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+            }
         }
     }
     QIcon icon = QIcon::fromTheme(iconSpec);
@@ -250,8 +277,14 @@ QPixmap loadIconPixmap(const QString& iconSpec, int size) {
         if (!pm.isNull()) return pm;
     }
 
-    ensureIconFilesIndex();
-    const QString filePath = g_iconFileMap.value(iconSpec.toLower());
+    const QString lower = iconSpec.toLower();
+    QString filePath = g_iconFileMap.value(lower);
+    if (filePath.isEmpty()) {
+        const int lastDot = lower.lastIndexOf(QLatin1Char('.'));
+        if (lastDot > 0 && lastDot + 1 < lower.size()) {
+            filePath = g_iconFileMap.value(lower.mid(lastDot + 1));
+        }
+    }
     if (!filePath.isEmpty()) {
         QPixmap pm(filePath);
         if (!pm.isNull()) {

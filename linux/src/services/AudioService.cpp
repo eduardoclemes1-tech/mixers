@@ -97,9 +97,10 @@ std::pair<QString, QString> resolveStreamIdentity(
         rawName.chop(4);
     }
 
-    // Electron/Chromium wrappers where application.name identifies the real app (e.g., Discord, Vesktop)
+    // Electron/Chromium/QtWebEngine wrappers where application.name identifies the real app (e.g., Discord, Vesktop, ZapZap)
     const QString lowerBin = rawName.toLower();
-    if ((lowerBin.isEmpty() || lowerBin == QStringLiteral("electron") || lowerBin == QStringLiteral("chromium")) &&
+    if ((lowerBin.isEmpty() || lowerBin == QStringLiteral("electron") ||
+         lowerBin == QStringLiteral("chromium") || lowerBin == QStringLiteral("qtwebengineprocess")) &&
         !appName.isEmpty()) {
         const QString lowerApp = appName.toLower();
         if (lowerApp.contains(QStringLiteral("discord")) ||

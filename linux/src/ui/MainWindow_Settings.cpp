@@ -457,7 +457,7 @@ void MainWindow::startRecordingHotkey(int hotkeyId) {
     }
     if (m_recordingHotkeyId != 0) cancelRecordHotkey();
 
-    m_hotkey.unregisterHotkey(hotkeyId);
+    m_hotkey.unregisterHotkey(hotkeyId, false);
     m_recordingHotkeyId = hotkeyId;
     if (auto* btn = getHotkeyButton(hotkeyId)) {
         btn->setText(QStringLiteral("Pressione a tecla..."));

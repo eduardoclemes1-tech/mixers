@@ -27,10 +27,12 @@ public:
     bool isPortalActive() const { return m_portalSessionActive; }
 
     std::pair<bool, QString> registerHotkey(int id, const QString& hotkeyStr, std::function<void()> callback);
-    void unregisterHotkey(int id);
+    void unregisterHotkey(int id, bool syncCompositor = true);
     void unregisterAll();
 
     static bool tryParseHotkey(const QString& input, Qt::KeyboardModifiers& outMods, int& outKey, QString& outNormalized);
+    static QString toUmbrielChord(const QString& normalized);
+    static QString updateUmbrielKeybind(const QString& content, const QString& cliFlag, const QString& hotkeyLabel, const QString& exePath);
 
 protected:
     bool nativeEventFilter(const QByteArray& eventType, void* message, qintptr* result) override;
@@ -51,6 +53,7 @@ private:
     void teardownX11();
     bool grabX11Key(int id, Qt::KeyboardModifiers mods, int qtKey);
     void ungrabX11Key(int id);
+    bool syncUmbrielKeybind(int id, const QString& normalizedLabel, QString& outError) const;
 
     QHash<int, std::function<void()>> m_callbacks;
     QHash<int, QString> m_registeredLabels;

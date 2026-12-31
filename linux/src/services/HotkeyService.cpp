@@ -6,10 +6,17 @@
 #include <QDBusInterface>
 #include <QDBusObjectPath>
 #include <QDBusReply>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QKeySequence>
+#include <QProcess>
 #include <QRegularExpression>
+#include <QStandardPaths>
+#include <QTextStream>
 #include <QVariantMap>
+#include <cstdio>
 
 #include <X11/Xlib.h>
 #include <X11/keysym.h>
@@ -267,12 +274,146 @@ QString HotkeyService::getHotkeyLabel(int id) const {
     return m_registeredLabels.value(id);
 }
 
+QString HotkeyService::toUmbrielChord(const QString& normalized) {
+    QStringList parts = normalized.split(QLatin1Char('+'), Qt::SkipEmptyParts);
+    for (QString& p : parts) {
+        p = p.trimmed();
+        if (p.compare(QStringLiteral("Win"), Qt::CaseInsensitive) == 0 ||
+            p.compare(QStringLiteral("Super"), Qt::CaseInsensitive) == 0 ||
+            p.compare(QStringLiteral("Meta"), Qt::CaseInsensitive) == 0) {
+            p = QStringLiteral("Mod");
+        } else if (p.compare(QStringLiteral("Space"), Qt::CaseInsensitive) == 0) {
+            p = QStringLiteral("space");
+        }
+    }
+    return parts.join(QLatin1Char('+'));
+}
+
+QString HotkeyService::updateUmbrielKeybind(const QString& content, const QString& cliFlag, const QString& hotkeyLabel, const QString& exePath) {
+    QStringList lines = content.split(QLatin1Char('\n'));
+    const QRegularExpression matchRe(
+        QStringLiteral(R"(mixers\s+%1(?:\s|\"|$))").arg(QRegularExpression::escape(cliFlag)));
+
+    int keybindsHeaderIdx = -1;
+    int keybindsEndIdx = lines.size();
+    int removedIdx = -1;
+    bool inKeybinds = false;
+
+    QStringList outLines;
+    outLines.reserve(lines.size() + 1);
+
+    for (int i = 0; i < lines.size(); ++i) {
+        const QString& line = lines[i];
+        const QString trimmed = line.trimmed();
+        if (trimmed.startsWith(QLatin1Char('[')) && trimmed.endsWith(QLatin1Char(']'))) {
+            if (inKeybinds) {
+                keybindsEndIdx = outLines.size();
+                inKeybinds = false;
+            }
+            if (trimmed.compare(QStringLiteral("[keybinds]"), Qt::CaseInsensitive) == 0) {
+                inKeybinds = true;
+                keybindsHeaderIdx = outLines.size();
+            }
+            outLines.append(line);
+            continue;
+        }
+        if (inKeybinds && matchRe.match(line).hasMatch()) {
+            if (removedIdx < 0) removedIdx = outLines.size();
+            continue;
+        }
+        outLines.append(line);
+    }
+
+    if (inKeybinds) {
+        keybindsEndIdx = outLines.size();
+    }
+
+    const QString cleanHotkey = hotkeyLabel.trimmed();
+    if (!cleanHotkey.isEmpty() && keybindsHeaderIdx >= 0) {
+        const QString chord = toUmbrielChord(cleanHotkey);
+        const QString newLine = QStringLiteral("\"%1\" = { action = \"spawn %2 %3\", repeat = false }")
+                                    .arg(chord, exePath, cliFlag);
+        const int insertAt = (removedIdx >= 0 && removedIdx <= keybindsEndIdx)
+            ? removedIdx
+            : qMin(keybindsHeaderIdx + 1, outLines.size());
+        outLines.insert(insertAt, newLine);
+    }
+
+    return outLines.join(QLatin1Char('\n'));
+}
+
+bool HotkeyService::syncUmbrielKeybind(int id, const QString& normalizedLabel, QString& outError) const {
+    const QString cfgPath = QDir::homePath() + QStringLiteral("/.config/umbriel/config.toml");
+    if (!QFileInfo::exists(cfgPath)) return true;
+    const QString umbrielBin = QStandardPaths::findExecutable(QStringLiteral("umbriel"));
+    if (umbrielBin.isEmpty()) return true;
+
+    const QString cliFlag = id == OpenHotkeyId ? QStringLiteral("--toggle")
+                          : id == MicMuteHotkeyId ? QStringLiteral("--toggle-mic")
+                          : QStringLiteral("--cycle-output");
+    QString exePath = QDir::homePath() + QStringLiteral("/.local/bin/mixers");
+    if (!QFileInfo::exists(exePath)) {
+        exePath = QCoreApplication::applicationFilePath();
+    }
+
+    QFile file(cfgPath);
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        outError = QStringLiteral("Não foi possível ler config.toml do Umbriel.");
+        return false;
+    }
+    const QString original = QString::fromUtf8(file.readAll());
+    file.close();
+
+    const QString updated = updateUmbrielKeybind(original, cliFlag, normalizedLabel, exePath);
+    if (updated == original) {
+        return true;
+    }
+
+    const QString tmpPath = QDir::homePath() + QStringLiteral("/.config/umbriel/.config.toml.mixers.tmp");
+    QFile tmpFile(tmpPath);
+    if (!tmpFile.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
+        outError = QStringLiteral("Não foi possível gravar configuração temporária do Umbriel.");
+        return false;
+    }
+    tmpFile.write(updated.toUtf8());
+    tmpFile.close();
+
+    QProcess validate;
+    validate.start(umbrielBin, { QStringLiteral("config"), QStringLiteral("validate"), QStringLiteral("-c"), tmpPath });
+    if (!validate.waitForFinished(3000) || validate.exitCode() != 0) {
+        const QString errOut = QString::fromUtf8(validate.readAllStandardError() + validate.readAllStandardOutput()).trimmed();
+        QFile::remove(tmpPath);
+        outError = errOut.isEmpty()
+            ? QStringLiteral("Atalho inválido ou em conflito no Umbriel.")
+            : QStringLiteral("Umbriel recusou o atalho: %1").arg(errOut.left(140));
+        AppLog::logError(QStringLiteral("HotkeyService"), outError);
+        return false;
+    }
+
+    if (std::rename(tmpPath.toLocal8Bit().constData(), cfgPath.toLocal8Bit().constData()) != 0) {
+        QFile::remove(tmpPath);
+        outError = QStringLiteral("Falha ao atualizar config.toml do Umbriel.");
+        return false;
+    }
+
+    QProcess replace;
+    replace.start(umbrielBin, { QStringLiteral("config-replace"), cfgPath });
+    replace.waitForFinished(3000);
+    AppLog::logInfo(QStringLiteral("HotkeyService"),
+                    QStringLiteral("Atalho Umbriel sincronizado (%1 -> %2)").arg(cliFlag, normalizedLabel.isEmpty() ? QStringLiteral("desativado") : normalizedLabel));
+    return true;
+}
+
 std::pair<bool, QString> HotkeyService::registerHotkey(int id, const QString& hotkeyStr, std::function<void()> callback) {
-    unregisterHotkey(id);
+    unregisterHotkey(id, false);
     m_callbacks.insert(id, std::move(callback));
 
     const QString clean = hotkeyStr.trimmed();
     if (clean.isEmpty()) {
+        if (m_isWayland) {
+            QString err;
+            syncUmbrielKeybind(id, QString(), err);
+        }
         return { true, QStringLiteral("Atalho desativado.") };
     }
 
@@ -284,7 +425,15 @@ std::pair<bool, QString> HotkeyService::registerHotkey(int id, const QString& ho
     }
 
     if (m_isWayland) {
+        QString err;
+        if (!syncUmbrielKeybind(id, normalized, err)) {
+            return { false, err };
+        }
         m_registeredLabels.insert(id, normalized);
+        const bool hasUmbriel = QFileInfo::exists(QDir::homePath() + QStringLiteral("/.config/umbriel/config.toml"));
+        if (hasUmbriel) {
+            return { true, QStringLiteral("Atalho ativo no Umbriel: %1").arg(normalized) };
+        }
         QString cliHint = id == OpenHotkeyId ? QStringLiteral("--toggle")
                         : id == MicMuteHotkeyId ? QStringLiteral("--toggle-mic")
                         : QStringLiteral("--cycle-output");
@@ -304,9 +453,13 @@ std::pair<bool, QString> HotkeyService::registerHotkey(int id, const QString& ho
     return { true, QStringLiteral("Atalho ativo: %1").arg(normalized) };
 }
 
-void HotkeyService::unregisterHotkey(int id) {
+void HotkeyService::unregisterHotkey(int id, bool syncCompositor) {
     ungrabX11Key(id);
     m_registeredLabels.remove(id);
+    if (syncCompositor && m_isWayland) {
+        QString err;
+        syncUmbrielKeybind(id, QString(), err);
+    }
 }
 
 void HotkeyService::unregisterAll() {

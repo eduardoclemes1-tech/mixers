@@ -285,7 +285,44 @@ QMutex g_desktopCacheMutex;
 bool g_desktopCacheLoaded = false;
 QHash<QString, DesktopAppEntry> g_desktopAppsByBin;
 
-QString extractExecBinary(const QString& execLine) {
+bool isInterpreterBinary(const QString& lowerName) {
+    if (lowerName == QStringLiteral("python") ||
+        lowerName == QStringLiteral("python2") ||
+        lowerName == QStringLiteral("python3") ||
+        lowerName.startsWith(QStringLiteral("python3.")) ||
+        lowerName.startsWith(QStringLiteral("python2.")) ||
+        lowerName == QStringLiteral("perl") ||
+        lowerName == QStringLiteral("ruby") ||
+        lowerName == QStringLiteral("node") ||
+        lowerName == QStringLiteral("sh") ||
+        lowerName == QStringLiteral("bash") ||
+        lowerName == QStringLiteral("dash") ||
+        lowerName == QStringLiteral("zsh")) {
+        return true;
+    }
+    return false;
+}
+
+QString extractFirstScriptFromCmdline(const QByteArray& rawCmdline) {
+    if (rawCmdline.isEmpty()) return {};
+    const QList<QByteArray> parts = rawCmdline.split('\0');
+    for (int i = 1; i < parts.size(); ++i) {
+        const QString s = QString::fromUtf8(parts[i]).trimmed();
+        if (s.isEmpty() || s.startsWith(QLatin1Char('-'))) continue;
+        return QFileInfo(s).fileName();
+    }
+    return {};
+}
+
+QString lastDotSegment(const QString& id) {
+    const int dot = id.lastIndexOf(QLatin1Char('.'));
+    if (dot > 0 && dot + 1 < id.size()) return id.mid(dot + 1);
+    return id;
+}
+
+} // namespace
+
+QString OpenAppsService::extractExecBinary(const QString& execLine) {
     QString s = execLine.trimmed();
     if (s.isEmpty()) return {};
     // Strip env prefixes like "env FOO=bar cmd"
@@ -307,12 +344,53 @@ QString extractExecBinary(const QString& execLine) {
     }
     if (!cur.isEmpty()) tokens.append(cur);
 
-    for (const QString& tok : tokens) {
+    int cmdIdx = -1;
+    QString firstBin;
+    for (int i = 0; i < tokens.size(); ++i) {
+        const QString& tok = tokens[i];
         if (tok == QStringLiteral("env") || tok.contains(QLatin1Char('='))) continue;
         if (tok.startsWith(QLatin1Char('%'))) continue;
-        return QFileInfo(tok).fileName().toLower();
+        cmdIdx = i;
+        firstBin = QFileInfo(tok).fileName().toLower();
+        break;
     }
-    return {};
+    if (firstBin.isEmpty()) return {};
+
+    // Handle Flatpak launcher entries: prefer --command=<bin>, fallback to app ID tail
+    if (firstBin == QStringLiteral("flatpak")) {
+        for (int i = cmdIdx + 1; i < tokens.size(); ++i) {
+            const QString& tok = tokens[i];
+            if (tok.startsWith(QStringLiteral("--command="))) {
+                const QString c = QFileInfo(tok.mid(10)).fileName().toLower();
+                if (!c.isEmpty()) return c;
+            }
+        }
+        bool afterRun = false;
+        for (int i = cmdIdx + 1; i < tokens.size(); ++i) {
+            const QString& tok = tokens[i];
+            if (tok == QStringLiteral("run")) {
+                afterRun = true;
+                continue;
+            }
+            if (!afterRun || tok.startsWith(QLatin1Char('-')) || tok.startsWith(QLatin1Char('@')) || tok.startsWith(QLatin1Char('%'))) {
+                continue;
+            }
+            return lastDotSegment(tok).toLower();
+        }
+    }
+    return firstBin;
+}
+
+namespace {
+
+void insertDesktopAppKey(const QString& rawKey, const DesktopAppEntry& entry) {
+    const QString key = rawKey.trimmed().toLower();
+    if (key.isEmpty() || key == QStringLiteral("flatpak") || key == QStringLiteral("sh") || key == QStringLiteral("bash")) {
+        return;
+    }
+    if (!g_desktopAppsByBin.contains(key)) {
+        g_desktopAppsByBin.insert(key, entry);
+    }
 }
 
 void ensureDesktopAppsCache() {
@@ -345,6 +423,8 @@ void ensureDesktopAppsCache() {
             QString name;
             QString icon;
             QString execBin;
+            QString wmClass;
+            QString flatpakId;
 
             QTextStream in(&f);
             while (!in.atEnd()) {
@@ -364,15 +444,18 @@ void ensureDesktopAppsCache() {
                 else if (k == QStringLiteral("Terminal") && v.compare(QStringLiteral("true"), Qt::CaseInsensitive) == 0) terminal = true;
                 else if (k == QStringLiteral("Name") && name.isEmpty()) name = v;
                 else if (k == QStringLiteral("Icon") && icon.isEmpty()) icon = v;
-                else if (k == QStringLiteral("Exec") && execBin.isEmpty()) execBin = extractExecBinary(v);
+                else if (k == QStringLiteral("Exec") && execBin.isEmpty()) execBin = OpenAppsService::extractExecBinary(v);
+                else if (k == QStringLiteral("StartupWMClass") && wmClass.isEmpty()) wmClass = v;
+                else if (k == QStringLiteral("X-Flatpak") && flatpakId.isEmpty()) flatpakId = v;
             }
 
-            if (type == QStringLiteral("Application") && !noDisplay && !terminal && !execBin.isEmpty()) {
-                if (execBin == QStringLiteral("flatpak") || execBin == QStringLiteral("sh") || execBin == QStringLiteral("bash")) {
-                    continue;
-                }
-                if (!g_desktopAppsByBin.contains(execBin)) {
-                    g_desktopAppsByBin.insert(execBin, DesktopAppEntry{ name, icon });
+            if (type == QStringLiteral("Application") && !noDisplay && !terminal) {
+                const DesktopAppEntry entry{ name, icon };
+                insertDesktopAppKey(execBin, entry);
+                if (!wmClass.isEmpty()) insertDesktopAppKey(wmClass, entry);
+                if (!flatpakId.isEmpty()) {
+                    insertDesktopAppKey(flatpakId, entry);
+                    insertDesktopAppKey(lastDotSegment(flatpakId), entry);
                 }
             }
         }
@@ -542,6 +625,21 @@ ProcessSnapshot OpenAppsService::captureProcessSnapshot() {
             }
         }
         if (exeName.isEmpty()) exeName = comm;
+
+        // Resolve Python/interpreter-wrapped desktop apps (e.g. Flatpak ZapZap -> /usr/bin/python3.13 /app/bin/zapzap)
+        if (isInterpreterBinary(exeName.toLower())) {
+            if (!comm.isEmpty() && !isInterpreterBinary(comm.toLower())) {
+                exeName = comm;
+            } else {
+                QFile cmdFile(QStringLiteral("/proc/%1/cmdline").arg(pid));
+                if (cmdFile.open(QIODevice::ReadOnly)) {
+                    const QString script = extractFirstScriptFromCmdline(cmdFile.read(4096));
+                    if (!script.isEmpty() && !isInterpreterBinary(script.toLower())) {
+                        exeName = script;
+                    }
+                }
+            }
+        }
 
         // Read cmdline for Wine/Proton/Steam/Shipping processes to identify real game executable
         QString cmdlineExe;
