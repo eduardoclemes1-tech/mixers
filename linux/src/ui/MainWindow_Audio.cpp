@@ -351,12 +351,38 @@ void MainWindow::onTrayWheelVolume(int deltaPct) {
     }
 }
 
+void MainWindow::updateActiveOutputDeviceUi(const QString& name, const QString& deviceId) {
+    m_activeOutputName = name.trimmed().isEmpty() ? QStringLiteral("Sem saída de áudio") : name.trimmed();
+    m_activeOutputId = deviceId;
+    if (!m_deviceSwitchBtn) return;
+
+    const bool isHeadset = AutoAudioSwitchService::isLikelyHeadsetOutput(m_activeOutputId, m_activeOutputName);
+    m_deviceSwitchBtn->setIcon(Icons::glyphIcon(isHeadset ? GlyphId::Headset : GlyphId::Speaker, 14, m_theme.accentText));
+    m_deviceSwitchBtn->setIconSize(QSize(14, 14));
+    m_deviceSwitchBtn->setText(QStringLiteral(" %1  ▾").arg(m_activeOutputName));
+    m_deviceSwitchBtn->setToolTip(QStringLiteral("Saída ativa: %1\nClique para trocar o dispositivo").arg(m_activeOutputName));
+}
+
 void MainWindow::refreshAudioState(bool forceRebuild) {
     const auto procSnap = OpenAppsService::captureProcessSnapshot();
     const auto& cfg = m_settings.settings();
     const bool includeOpen = cfg.showAllOpenApps && !cfg.onlyActiveApps;
 
-    m_deviceNameLabel->setText(m_audio.getOutputDeviceName());
+    const auto outDevices = m_audio.listOutputDevices();
+    QString activeName = QStringLiteral("Sem saída de áudio");
+    QString activeId;
+    for (const auto& d : outDevices) {
+        if (d.isDefault) {
+            activeName = d.name;
+            activeId = d.deviceId;
+            break;
+        }
+    }
+    if (activeId.isEmpty() && !outDevices.empty()) {
+        activeName = outDevices.front().name;
+        activeId = outDevices.front().deviceId;
+    }
+    updateActiveOutputDeviceUi(activeName, activeId);
 
     const int masterPct = static_cast<int>(std::lround(m_audio.getMasterVolume() * 100.0f));
     const bool masterMuted = m_audio.getMasterMute();
@@ -488,6 +514,11 @@ void MainWindow::updateLiveMeters() {
             if (row.lastQualityLabel != label) {
                 row.lastQualityLabel = label;
                 row.iconBtn->setToolTip(QStringLiteral("%1  •  %2").arg(row.mic.name, label));
+                if (row.qualityLabel) {
+                    row.qualityLabel->setText(label);
+                    row.qualityLabel->setStyleSheet(QStringLiteral("color: %1; font-size: 9.8px; font-weight: 600; background: transparent;")
+                                                        .arg(col.name()));
+                }
             }
         }
     }
@@ -507,25 +538,24 @@ void MainWindow::buildAppRows() {
 
     for (const auto& session : m_sessions) {
         auto* rowWidget = new QWidget(m_appsContainer);
-        rowWidget->setFixedHeight(44);
+        rowWidget->setFixedHeight(52);
         rowWidget->setStyleSheet(QStringLiteral("background: transparent;"));
         auto* rowLayout = new QHBoxLayout(rowWidget);
-        rowLayout->setContentsMargins(10, 0, 12, 0);
-        rowLayout->setSpacing(6);
+        rowLayout->setContentsMargins(10, 2, 12, 2);
+        rowLayout->setSpacing(8);
 
         const int pct = static_cast<int>(std::lround(session.volume * 100.0f));
+        const bool isPinned = m_settings.settings().containsPinned(session.appId);
         const QString baseTip = session.hasAudioSession
             ? (session.displayName + QStringLiteral(" (botão direito para opções)"))
             : (session.displayName + QStringLiteral(" (aguardando áudio — ajuste aplica ao tocar)"));
 
         auto* iconBtn = new QPushButton(rowWidget);
         iconBtn->setObjectName(QStringLiteral("iconBtn"));
-        iconBtn->setFixedSize(34, 34);
+        iconBtn->setFixedSize(36, 36);
         iconBtn->setCursor(Qt::PointingHandCursor);
         iconBtn->setContextMenuPolicy(Qt::CustomContextMenu);
-        iconBtn->setToolTip(m_settings.settings().containsPinned(session.appId)
-                                ? (QStringLiteral("[Fixado] ") + baseTip)
-                                : baseTip);
+        iconBtn->setToolTip(isPinned ? (QStringLiteral("[Fixado] ") + baseTip) : baseTip);
         updateAppIconButton(iconBtn, session);
         const QString appId = session.appId;
         connect(iconBtn, &QPushButton::clicked, this, [this, appId]() { toggleAppMute(appId); });
@@ -535,6 +565,17 @@ void MainWindow::buildAppRows() {
         });
         rowLayout->addWidget(iconBtn);
 
+        auto* midCol = new QVBoxLayout();
+        midCol->setContentsMargins(0, 2, 0, 0);
+        midCol->setSpacing(1);
+
+        const QString labelText = isPinned ? (QStringLiteral("★ ") + session.displayName) : session.displayName;
+        auto* nameLabel = new QLabel(labelText, rowWidget);
+        nameLabel->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+        nameLabel->setStyleSheet(QStringLiteral("color: %1; font-size: 11.2px; font-weight: 500; background: transparent;")
+                                     .arg(session.muted ? QStringLiteral("#8E8E9A") : QStringLiteral("#EAEAF0")));
+        midCol->addWidget(nameLabel);
+
         auto* slider = new VolumeSliderControl(rowWidget);
         slider->setValue(pct);
         slider->setMuted(session.muted);
@@ -543,7 +584,8 @@ void MainWindow::buildAppRows() {
         connect(slider, &VolumeSliderControl::valueChanged, this, [this, appId](int val) {
             onAppSliderChanged(appId, val);
         });
-        rowLayout->addWidget(slider, 1);
+        midCol->addWidget(slider);
+        rowLayout->addLayout(midCol, 1);
 
         auto* pctLabel = new QLabel(QString::number(pct), rowWidget);
         pctLabel->setFixedWidth(36);
@@ -553,7 +595,7 @@ void MainWindow::buildAppRows() {
         rowLayout->addWidget(pctLabel);
 
         m_appsLayout->addWidget(rowWidget);
-        m_appRows[appId] = AppRowWidgets{ session, iconBtn, slider, pctLabel, session.muted, pct };
+        m_appRows[appId] = AppRowWidgets{ session, iconBtn, nameLabel, slider, pctLabel, session.muted, pct };
     }
     m_appsLayout->addStretch(1);
 }
@@ -628,6 +670,7 @@ void MainWindow::showAppContextMenu(const AppSessionInfo& session, const QPoint&
 void MainWindow::updateAppIconButton(QPushButton* btn, const AppSessionInfo& session) {
     if (!btn) return;
     if (session.isSystemSounds) {
+        btn->setStyleSheet(QString());
         btn->setText({});
         btn->setIcon(Icons::glyphIcon(session.muted ? GlyphId::SpeakerMuted : GlyphId::Speaker,
                                       18,
@@ -636,7 +679,7 @@ void MainWindow::updateAppIconButton(QPushButton* btn, const AppSessionInfo& ses
         return;
     }
 
-    QPixmap pm = IconService::getAppIcon(session.appId, session.exePath, session.iconName, 22);
+    QPixmap pm = IconService::getAppIcon(session.appId, session.exePath, session.iconName, 24);
     if (!pm.isNull()) {
         if (session.muted) {
             QImage img = pm.toImage().convertToFormat(QImage::Format_ARGB32);
@@ -649,9 +692,10 @@ void MainWindow::updateAppIconButton(QPushButton* btn, const AppSessionInfo& ses
             }
             pm = QPixmap::fromImage(img);
         }
+        btn->setStyleSheet(QString());
         btn->setText({});
         btn->setIcon(QIcon(pm));
-        btn->setIconSize(QSize(22, 22));
+        btn->setIconSize(QSize(24, 24));
     } else {
         btn->setIcon(QIcon());
         const QString letter = session.displayName.isEmpty()
@@ -695,6 +739,10 @@ void MainWindow::syncAppRows() {
         if (session.muted != row.lastMuted) {
             row.lastMuted = session.muted;
             row.slider->setMuted(session.muted);
+            if (row.nameLabel) {
+                row.nameLabel->setStyleSheet(QStringLiteral("color: %1; font-size: 11.2px; font-weight: 500; background: transparent;")
+                                                 .arg(session.muted ? QStringLiteral("#8E8E9A") : QStringLiteral("#EAEAF0")));
+            }
             row.percentLabel->setStyleSheet(QStringLiteral("color: %1; font-size: 14.5px; font-weight: 500; background: transparent;")
                                                 .arg(session.muted ? QStringLiteral("#9A9AA6") : QStringLiteral("#F2F2F5")));
             updateAppIconButton(row.iconBtn, session);
@@ -716,18 +764,18 @@ void MainWindow::buildMicRows() {
 
     for (const auto& mic : m_mics) {
         auto* rowWidget = new QWidget(m_micsContainer);
-        rowWidget->setFixedHeight(44);
+        rowWidget->setFixedHeight(52);
         rowWidget->setStyleSheet(QStringLiteral("background: transparent;"));
         auto* rowLayout = new QHBoxLayout(rowWidget);
-        rowLayout->setContentsMargins(10, 0, 12, 0);
-        rowLayout->setSpacing(6);
+        rowLayout->setContentsMargins(10, 2, 12, 2);
+        rowLayout->setSpacing(8);
 
         const int pct = static_cast<int>(std::lround(mic.volume * 100.0f));
         const auto [label, col] = AudioService::classifyMicQuality(mic.peakLevel, mic.muted);
 
         auto* iconBtn = new QPushButton(rowWidget);
         iconBtn->setObjectName(QStringLiteral("iconBtn"));
-        iconBtn->setFixedSize(34, 34);
+        iconBtn->setFixedSize(36, 36);
         iconBtn->setCursor(Qt::PointingHandCursor);
         iconBtn->setToolTip(QStringLiteral("%1  •  %2").arg(mic.name, label));
         iconBtn->setIcon(Icons::glyphIcon(mic.muted ? GlyphId::MicMuted : GlyphId::Mic,
@@ -738,6 +786,24 @@ void MainWindow::buildMicRows() {
         connect(iconBtn, &QPushButton::clicked, this, [this, devId]() { toggleMicMute(devId); });
         rowLayout->addWidget(iconBtn);
 
+        auto* midCol = new QVBoxLayout();
+        midCol->setContentsMargins(0, 2, 0, 0);
+        midCol->setSpacing(1);
+
+        auto* metaRow = new QHBoxLayout();
+        metaRow->setContentsMargins(0, 0, 0, 0);
+        metaRow->setSpacing(6);
+        auto* nameLabel = new QLabel(mic.name, rowWidget);
+        nameLabel->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+        nameLabel->setStyleSheet(QStringLiteral("color: %1; font-size: 11px; font-weight: 500; background: transparent;")
+                                     .arg(mic.muted ? QStringLiteral("#8E8E9A") : QStringLiteral("#EAEAF0")));
+        auto* qualityLabel = new QLabel(label, rowWidget);
+        qualityLabel->setStyleSheet(QStringLiteral("color: %1; font-size: 9.8px; font-weight: 600; background: transparent;")
+                                        .arg(col.name()));
+        metaRow->addWidget(nameLabel, 1);
+        metaRow->addWidget(qualityLabel, 0, Qt::AlignRight);
+        midCol->addLayout(metaRow);
+
         auto* slider = new VolumeSliderControl(rowWidget);
         slider->setValue(pct);
         slider->setMuted(mic.muted);
@@ -746,7 +812,8 @@ void MainWindow::buildMicRows() {
         connect(slider, &VolumeSliderControl::valueChanged, this, [this, devId](int val) {
             onMicSliderChanged(devId, val);
         });
-        rowLayout->addWidget(slider, 1);
+        midCol->addWidget(slider);
+        rowLayout->addLayout(midCol, 1);
 
         auto* pctLabel = new QLabel(QString::number(pct), rowWidget);
         pctLabel->setFixedWidth(36);
@@ -756,7 +823,7 @@ void MainWindow::buildMicRows() {
         rowLayout->addWidget(pctLabel);
 
         m_micsLayout->addWidget(rowWidget);
-        m_micRows[devId] = MicRowWidgets{ mic, iconBtn, slider, pctLabel, mic.muted, pct, label };
+        m_micRows[devId] = MicRowWidgets{ mic, iconBtn, nameLabel, qualityLabel, slider, pctLabel, mic.muted, pct, label };
     }
     m_micsLayout->addStretch(1);
 }
@@ -776,6 +843,17 @@ void MainWindow::syncMicRows() {
         if (mic.muted != row.lastMuted) {
             row.lastMuted = mic.muted;
             row.slider->setMuted(mic.muted);
+            if (row.nameLabel) {
+                row.nameLabel->setStyleSheet(QStringLiteral("color: %1; font-size: 11px; font-weight: 500; background: transparent;")
+                                                 .arg(mic.muted ? QStringLiteral("#8E8E9A") : QStringLiteral("#EAEAF0")));
+            }
+            if (row.qualityLabel) {
+                const auto [label, col] = AudioService::classifyMicQuality(mic.peakLevel, mic.muted);
+                row.lastQualityLabel = label;
+                row.qualityLabel->setText(label);
+                row.qualityLabel->setStyleSheet(QStringLiteral("color: %1; font-size: 9.8px; font-weight: 600; background: transparent;")
+                                                    .arg(col.name()));
+            }
             row.percentLabel->setStyleSheet(QStringLiteral("color: %1; font-size: 14.5px; font-weight: 500; background: transparent;")
                                                 .arg(mic.muted ? QStringLiteral("#9A9AA6") : QStringLiteral("#F2F2F5")));
             row.iconBtn->setIcon(Icons::glyphIcon(mic.muted ? GlyphId::MicMuted : GlyphId::Mic,
@@ -847,6 +925,10 @@ void MainWindow::toggleAppMute(const QString& appId) {
         }
     }
     row.slider->setMuted(newState);
+    if (row.nameLabel) {
+        row.nameLabel->setStyleSheet(QStringLiteral("color: %1; font-size: 11.2px; font-weight: 500; background: transparent;")
+                                         .arg(newState ? QStringLiteral("#8E8E9A") : QStringLiteral("#EAEAF0")));
+    }
     row.percentLabel->setStyleSheet(QStringLiteral("color: %1; font-size: 14.5px; font-weight: 500; background: transparent;")
                                         .arg(newState ? QStringLiteral("#9A9AA6") : QStringLiteral("#F2F2F5")));
     updateAppIconButton(row.iconBtn, row.session);
@@ -872,6 +954,17 @@ void MainWindow::toggleMicMute(const QString& deviceId) {
     row.mic.muted = newState;
     row.lastMuted = newState;
     row.slider->setMuted(newState);
+    if (row.nameLabel) {
+        row.nameLabel->setStyleSheet(QStringLiteral("color: %1; font-size: 11px; font-weight: 500; background: transparent;")
+                                         .arg(newState ? QStringLiteral("#8E8E9A") : QStringLiteral("#EAEAF0")));
+    }
+    if (row.qualityLabel) {
+        const auto [label, col] = AudioService::classifyMicQuality(row.mic.peakLevel, newState);
+        row.lastQualityLabel = label;
+        row.qualityLabel->setText(label);
+        row.qualityLabel->setStyleSheet(QStringLiteral("color: %1; font-size: 9.8px; font-weight: 600; background: transparent;")
+                                            .arg(col.name()));
+    }
     row.percentLabel->setStyleSheet(QStringLiteral("color: %1; font-size: 14.5px; font-weight: 500; background: transparent;")
                                         .arg(newState ? QStringLiteral("#9A9AA6") : QStringLiteral("#F2F2F5")));
     row.iconBtn->setIcon(Icons::glyphIcon(newState ? GlyphId::MicMuted : GlyphId::Mic,

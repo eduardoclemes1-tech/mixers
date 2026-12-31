@@ -51,12 +51,14 @@ protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
     void keyPressEvent(QKeyEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
     void closeEvent(QCloseEvent* event) override;
 
 private:
     struct AppRowWidgets {
         AppSessionInfo session;
         QPushButton* iconBtn = nullptr;
+        QLabel* nameLabel = nullptr;
         VolumeSliderControl* slider = nullptr;
         QLabel* percentLabel = nullptr;
         bool lastMuted = false;
@@ -66,6 +68,8 @@ private:
     struct MicRowWidgets {
         MicrophoneInfo mic;
         QPushButton* iconBtn = nullptr;
+        QLabel* nameLabel = nullptr;
+        QLabel* qualityLabel = nullptr;
         VolumeSliderControl* slider = nullptr;
         QLabel* percentLabel = nullptr;
         bool lastMuted = false;
@@ -93,6 +97,7 @@ private:
     void onAudioDevicesChanged();
     void onOpenWindowsChanged();
     void onDeviceSwitchClicked();
+    void updateActiveOutputDeviceUi(const QString& name, const QString& deviceId);
     void closeOutputDevicesPanel();
     void updateMediaPlayPauseGlyph();
     void refreshMediaTitle();
@@ -252,8 +257,8 @@ private:
     QFrame* m_emblemBox = nullptr;
     QLabel* m_emblemIcon = nullptr;
     QPushButton* m_deviceSwitchBtn = nullptr;
-    QLabel* m_deviceNameLabel = nullptr;
-    QLabel* m_deviceChevron = nullptr;
+    QString m_activeOutputName = QStringLiteral("Alto-falante");
+    QString m_activeOutputId;
     QPushButton* m_settingsBtn = nullptr;
     QPushButton* m_hideBtn = nullptr;
     QPushButton* m_masterMuteBtn = nullptr;

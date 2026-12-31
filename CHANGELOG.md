@@ -12,6 +12,9 @@ O formato segue o padrão [Keep a Changelog](https://keepachangelog.com/pt-BR/1.
 - **Sincronização de cor com Noctalia / Umbriel (Linux):** `ThemeService` lê e observa `~/.config/umbriel/noctalia.toml` (`accent_primary`) ao vivo além de XDG Desktop Portal e KDE.
 - **Suporte multi-porta ALSA & fix Realtek Auto-Mute (Linux):** alternância direta `analog-output-headphones` ↔ `analog-output-lineout`, detecção de calls (captura e `WEBRTC VoiceEngine` listening-only) e jogos Steam/Proton.
 - **Detecção portável do `moc` no `Makefile`:** funciona automaticamente em Arch/CachyOS, Ubuntu/Debian e Fedora.
+- **Responsividade e polimento da UI Linux:** janela redimensionável sem cortes (tanto no Mixer quanto nos Ajustes), correção do botão de saída ativa no cabeçalho com ícone dinâmico e texto completo (`Alto-falante`, `Fones de ouvido`, `Microfone frontal`), `QComboBox` com proteção contra estouro horizontal, acordeão de Troca Automática sem corte vertical e nomes/indicador de qualidade visíveis diretamente em cada linha de app e microfone.
+- **Resolução consolidada de ícones (Linux):** indexação de arquivos `.desktop` por `Exec`, `StartupWMClass`, `Name` e nome do arquivo, limpeza do sufixo ` (deleted)` em binários atualizados e fallback direto em disco (`hicolor`, Flatpak, `pixmaps` e `Adwaita`).
+- **Auto-hide ao clicar fora (Wayland/X11):** reforço com `QGuiApplication::applicationStateChanged` (`Qt::ApplicationInactive`) além de `WindowDeactivate` quando o painel não está fixado.
 
 ## [3.2.1] - 2026-12-19
 

@@ -130,6 +130,8 @@ public:
     std::vector<PlaybackStreamInfo> getActivePlaybackStreams();
 
     static std::pair<QString, QString> splitEndpointId(const QString& deviceId);
+    static QString simplifyOutputLabel(const QString& portName, const QString& portDesc, const QString& sinkDesc);
+    static QString simplifyInputLabel(const QString& portName, const QString& portDesc, const QString& sourceDesc);
     static void ensureAlsaAutoMuteDisabled();
 
     bool isMicTesting() const { return m_micTestStream != nullptr; }

@@ -320,6 +320,8 @@ QWidget* MainWindow::buildSettingsView() {
     ftr->setContentsMargins(14, 8, 12, 8);
     ftr->setSpacing(6);
     m_statusLabel = new QLabel(QStringLiteral("Mixers v3.2.1"), m_settingsFooterBand);
+    m_statusLabel->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    m_statusLabel->setMinimumWidth(0);
     m_statusLabel->setStyleSheet(QStringLiteral("color: #9A9AA6; font-size: 10.2px; background: transparent;"));
     auto* updBtn = new QPushButton(QStringLiteral("Atualizações"), m_settingsFooterBand);
     updBtn->setObjectName(QStringLiteral("pillBtn"));
@@ -400,6 +402,7 @@ void MainWindow::switchToSettingsView() {
     refreshAutoAudioDevicesUi();
     m_settingsOpen = true;
     m_viewStack->setCurrentWidget(m_settingsView);
+    positionBottomRight();
 }
 
 void MainWindow::switchToMixerView(bool /*instant*/) {
@@ -407,6 +410,7 @@ void MainWindow::switchToMixerView(bool /*instant*/) {
     cancelRecordHotkey();
     closeConfirmOverlay();
     m_viewStack->setCurrentWidget(m_mixerView);
+    positionBottomRight();
 }
 
 void MainWindow::onOpacityChanged(int pct) {

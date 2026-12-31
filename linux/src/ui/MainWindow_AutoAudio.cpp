@@ -39,6 +39,8 @@ QWidget* MainWindow::buildAutoAudioCard(QWidget* parent) {
     // Accordion header button
     m_audioAccordionBtn = new QPushButton(card);
     m_audioAccordionBtn->setObjectName(QStringLiteral("accordionBtn"));
+    m_audioAccordionBtn->setMinimumHeight(54);
+    m_audioAccordionBtn->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     m_audioAccordionBtn->setCursor(Qt::PointingHandCursor);
     auto* hdrLayout = new QHBoxLayout(m_audioAccordionBtn);
     hdrLayout->setContentsMargins(12, 9, 12, 9);
@@ -60,7 +62,9 @@ QWidget* MainWindow::buildAutoAudioCard(QWidget* parent) {
     m_audioAccordionDot->setFixedSize(6, 6);
     m_audioAccordionDot->setStyleSheet(QStringLiteral("background-color: #6E6E7A; border-radius: 3px;"));
     m_audioAccordionStatusLabel = new QLabel(QStringLiteral("Inativo · toque para configurar"), m_audioAccordionBtn);
-    m_audioAccordionStatusLabel->setStyleSheet(QStringLiteral("color: #9A9AA6; font-size: 9.5px; background: transparent;"));
+    m_audioAccordionStatusLabel->setWordWrap(true);
+    m_audioAccordionStatusLabel->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    m_audioAccordionStatusLabel->setStyleSheet(QStringLiteral("color: #9A9AA6; font-size: 9.8px; background: transparent;"));
     statusRow->addWidget(m_audioAccordionDot);
     statusRow->addWidget(m_audioAccordionStatusLabel, 1);
     titleCol->addLayout(statusRow);
@@ -90,7 +94,9 @@ QWidget* MainWindow::buildAutoAudioCard(QWidget* parent) {
     auto* curRow = new QHBoxLayout();
     curRow->setSpacing(4);
     m_currentAudioDeviceLabel = new QLabel(QStringLiteral("Saída atual: --"), m_audioAccordionBody);
-    m_currentAudioDeviceLabel->setStyleSheet(QStringLiteral("color: #F2F2F5; font-size: 9.8px; font-weight: 600; background: transparent; border: none;"));
+    m_currentAudioDeviceLabel->setWordWrap(true);
+    m_currentAudioDeviceLabel->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    m_currentAudioDeviceLabel->setStyleSheet(QStringLiteral("color: #F2F2F5; font-size: 10.2px; font-weight: 600; background: transparent; border: none;"));
     m_refreshAudioDevicesBtn = new QPushButton(m_audioAccordionBody);
     m_refreshAudioDevicesBtn->setObjectName(QStringLiteral("pillBtn"));
     m_refreshAudioDevicesBtn->setFixedSize(24, 22);
@@ -261,8 +267,8 @@ QWidget* MainWindow::buildAutoAudioCard(QWidget* parent) {
     spLbl->setStyleSheet(QStringLiteral("color: #9A9AA6; font-size: 9px; background: transparent; border: none;"));
     m_autoAudioSpeedBtn = new QPushButton(QStringLiteral("⚡ Rápido (0,5s)"), m_audioAccordionBody);
     m_autoAudioSpeedBtn->setObjectName(QStringLiteral("pillBtn"));
-    m_autoAudioSpeedBtn->setFixedHeight(24);
-    m_autoAudioSpeedBtn->setStyleSheet(QStringLiteral("font-size: 9.1px; padding: 2px 6px;"));
+    m_autoAudioSpeedBtn->setFixedHeight(28);
+    m_autoAudioSpeedBtn->setStyleSheet(QStringLiteral("font-size: 10px; padding: 2px 8px;"));
     m_autoAudioSpeedBtn->setCursor(Qt::PointingHandCursor);
     speedCol->addWidget(spLbl);
     speedCol->addWidget(m_autoAudioSpeedBtn);
@@ -273,8 +279,8 @@ QWidget* MainWindow::buildAutoAudioCard(QWidget* parent) {
     grLbl->setStyleSheet(QStringLiteral("color: #9A9AA6; font-size: 9px; background: transparent; border: none;"));
     m_autoAudioGraceBtn = new QPushButton(QStringLiteral("1s"), m_audioAccordionBody);
     m_autoAudioGraceBtn->setObjectName(QStringLiteral("pillBtn"));
-    m_autoAudioGraceBtn->setFixedHeight(24);
-    m_autoAudioGraceBtn->setStyleSheet(QStringLiteral("font-size: 9.1px; padding: 2px 6px;"));
+    m_autoAudioGraceBtn->setFixedHeight(28);
+    m_autoAudioGraceBtn->setStyleSheet(QStringLiteral("font-size: 10px; padding: 2px 8px;"));
     m_autoAudioGraceBtn->setCursor(Qt::PointingHandCursor);
     graceCol->addWidget(grLbl);
     graceCol->addWidget(m_autoAudioGraceBtn);
@@ -318,7 +324,10 @@ QWidget* MainWindow::buildAutoAudioCard(QWidget* parent) {
         lbl->setFixedWidth(92);
         lbl->setStyleSheet(QStringLiteral("color: #9A9AA6; font-size: 9.4px; background: transparent; border: none;"));
         combo = new QComboBox(m_audioAccordionBody);
-        combo->setFixedHeight(25);
+        combo->setMinimumHeight(28);
+        combo->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+        combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+        combo->setMinimumContentsLength(12);
         connect(combo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int) {
             if (m_suppressAutoAudioComboEvents) return;
             auto& s = m_settings.settings();
@@ -364,8 +373,8 @@ QWidget* MainWindow::buildAutoAudioCard(QWidget* parent) {
     m_toggleWatchedCallsBtn = new QPushButton(QStringLiteral("Calls (12)"), m_audioAccordionBody);
     for (auto* b : { m_toggleMicSwitchRowBtn, m_toggleWatchedGamesBtn, m_toggleWatchedCallsBtn }) {
         b->setObjectName(QStringLiteral("pillBtn"));
-        b->setFixedHeight(25);
-        b->setStyleSheet(QStringLiteral("font-size: 9px; padding: 0 4px;"));
+        b->setFixedHeight(28);
+        b->setStyleSheet(QStringLiteral("font-size: 10px; padding: 0 6px;"));
         b->setCursor(Qt::PointingHandCursor);
         togRow->addWidget(b, 1);
     }
@@ -373,8 +382,8 @@ QWidget* MainWindow::buildAutoAudioCard(QWidget* parent) {
 
     m_autoAudioShortcutBtn = new QPushButton(QStringLiteral("Atalho Fone ↔ Caixa: definir"), m_audioAccordionBody);
     m_autoAudioShortcutBtn->setObjectName(QStringLiteral("pillBtn"));
-    m_autoAudioShortcutBtn->setFixedHeight(23);
-    m_autoAudioShortcutBtn->setStyleSheet(QStringLiteral("font-size: 9px;"));
+    m_autoAudioShortcutBtn->setFixedHeight(28);
+    m_autoAudioShortcutBtn->setStyleSheet(QStringLiteral("font-size: 10px; padding: 0 8px;"));
     m_autoAudioShortcutBtn->setCursor(Qt::PointingHandCursor);
     connect(m_autoAudioShortcutBtn, &QPushButton::clicked, this, [this]() {
         startRecordingHotkey(HotkeyService::CycleOutputHotkeyId);
@@ -432,6 +441,7 @@ QWidget* MainWindow::buildAutoAudioCard(QWidget* parent) {
     wgLayout->addLayout(wgInputRow);
 
     auto* wgHint = new QLabel(QStringLiteral("Adicione o nome do processo (sem .exe), ex: cs2, valorant"), m_watchedGamesRow);
+    wgHint->setWordWrap(true);
     wgHint->setStyleSheet(QStringLiteral("color: #9A9AA6; font-size: 9px; background: transparent; border: none;"));
     wgLayout->addWidget(wgHint);
 
@@ -475,6 +485,7 @@ QWidget* MainWindow::buildAutoAudioCard(QWidget* parent) {
     wcLayout->addLayout(wcInputRow);
 
     auto* wcHint = new QLabel(QStringLiteral("Apps de call (sem .exe), ex: Discord, Vesktop, Zoom"), m_watchedCallsRow);
+    wcHint->setWordWrap(true);
     wcHint->setStyleSheet(QStringLiteral("color: #9A9AA6; font-size: 9px; background: transparent; border: none;"));
     wcLayout->addWidget(wcHint);
 

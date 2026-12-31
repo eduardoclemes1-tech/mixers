@@ -61,7 +61,8 @@ QString shortSinkLabel(const QString& desc) {
         QStringLiteral(" Estéreo digital"),
         QStringLiteral(" Analog Stereo"),
         QStringLiteral(" Digital Stereo (HDMI)"),
-        QStringLiteral(" Digital Stereo")
+        QStringLiteral(" Digital Stereo"),
+        QStringLiteral(" High Definition Audio Controller")
     };
     for (const QString& suf : suffixes) {
         if (s.endsWith(suf, Qt::CaseInsensitive)) {
@@ -69,30 +70,19 @@ QString shortSinkLabel(const QString& desc) {
             break;
         }
     }
+    if (s.compare(QStringLiteral("Áudio interno"), Qt::CaseInsensitive) == 0 ||
+        s.compare(QStringLiteral("Built-in Audio"), Qt::CaseInsensitive) == 0) {
+        return {};
+    }
     return s.trimmed();
 }
 
-QString friendlyOutputPortName(const QString& portName, const QString& portDesc, const QString& sinkDesc) {
-    const QString shortSink = shortSinkLabel(sinkDesc);
-    if (portName.contains(QStringLiteral("lineout"), Qt::CaseInsensitive)) {
-        return shortSink.isEmpty()
-            ? QStringLiteral("Alto-falantes / Saída de linha")
-            : QStringLiteral("Alto-falantes / Saída de linha (%1)").arg(shortSink);
+QString stripDeletedSuffix(QString name) {
+    name = name.trimmed();
+    if (name.endsWith(QStringLiteral(" (deleted)"), Qt::CaseInsensitive)) {
+        name.chop(10);
     }
-    const QString pLabel = !portDesc.trimmed().isEmpty() ? portDesc.trimmed() : portName;
-    return shortSink.isEmpty() ? pLabel : QStringLiteral("%1 (%2)").arg(pLabel, shortSink);
-}
-
-QString friendlyInputPortName(const QString& portName, const QString& portDesc, const QString& sourceDesc) {
-    const QString shortSrc = shortSinkLabel(sourceDesc);
-    const QString pLabel = !portDesc.trimmed().isEmpty() ? portDesc.trimmed() : portName;
-    if (shortSrc.isEmpty()) return pLabel;
-    // Only enrich generic internal audio labels with specific port description (e.g. "Microfone frontal")
-    if (pLabel.compare(QStringLiteral("Microfone"), Qt::CaseInsensitive) == 0 ||
-        pLabel.compare(QStringLiteral("Microphone"), Qt::CaseInsensitive) == 0) {
-        return sourceDesc.trimmed();
-    }
-    return QStringLiteral("%1 (%2)").arg(pLabel, shortSrc);
+    return name.trimmed();
 }
 
 std::pair<QString, QString> resolveStreamIdentity(
@@ -102,7 +92,7 @@ std::pair<QString, QString> resolveStreamIdentity(
     const QString& mediaName,
     const ProcessSnapshot& procSnap,
     QString& outExePath) {
-    QString rawName = binary;
+    QString rawName = stripDeletedSuffix(binary);
     if (rawName.endsWith(QStringLiteral(".exe"), Qt::CaseInsensitive)) {
         rawName.chop(4);
     }
@@ -120,7 +110,9 @@ std::pair<QString, QString> resolveStreamIdentity(
             lowerApp.contains(QStringLiteral("whatsapp")) ||
             lowerApp.contains(QStringLiteral("telegram")) ||
             lowerApp.contains(QStringLiteral("slack")) ||
-            lowerApp.contains(QStringLiteral("teams"))) {
+            lowerApp.contains(QStringLiteral("teams")) ||
+            lowerApp.contains(QStringLiteral("antigravity")) ||
+            lowerApp.contains(QStringLiteral("zapzap"))) {
             rawName = appName;
         }
     }
@@ -280,7 +272,7 @@ void AudioService::applyPreStateToSinkInput(const pa_sink_input_info* info) {
     if (isOurOwnStream(info->proplist, static_cast<uint32_t>(getpid()))) return;
 
     const uint32_t pid = propUInt(info->proplist, PA_PROP_APPLICATION_PROCESS_ID);
-    const QString bin = propString(info->proplist, PA_PROP_APPLICATION_PROCESS_BINARY);
+    const QString bin = stripDeletedSuffix(propString(info->proplist, PA_PROP_APPLICATION_PROCESS_BINARY));
     const QString appName = propString(info->proplist, PA_PROP_APPLICATION_NAME);
     const QString mediaName = propString(info->proplist, PA_PROP_MEDIA_NAME);
 
@@ -494,6 +486,63 @@ std::pair<QString, QString> AudioService::splitEndpointId(const QString& deviceI
     const int sep = deviceId.indexOf(QStringLiteral("::"));
     if (sep < 0) return { deviceId, QString() };
     return { deviceId.left(sep), deviceId.mid(sep + 2) };
+}
+
+QString AudioService::simplifyOutputLabel(const QString& portName, const QString& portDesc, const QString& sinkDesc) {
+    const QString pn = portName.trimmed().toLower();
+    const QString pd = portDesc.trimmed().toLower();
+    const QString sd = sinkDesc.trimmed().toLower();
+
+    if (pn.contains(QStringLiteral("lineout")) || pn.contains(QStringLiteral("speaker")) ||
+        pd.contains(QStringLiteral("saída de linha")) || pd.contains(QStringLiteral("alto-falante")) ||
+        pd.contains(QStringLiteral("line out")) || pd.contains(QStringLiteral("speaker"))) {
+        return QStringLiteral("Alto-falante");
+    }
+    if (pn.contains(QStringLiteral("headphone")) || pn.contains(QStringLiteral("headset")) ||
+        pd.contains(QStringLiteral("fone")) || pd.contains(QStringLiteral("headphone")) ||
+        pd.contains(QStringLiteral("headset"))) {
+        return QStringLiteral("Fones de ouvido");
+    }
+    if (pn.contains(QStringLiteral("hdmi")) || pn.contains(QStringLiteral("displayport")) ||
+        pd.contains(QStringLiteral("hdmi")) || sd.contains(QStringLiteral("hdmi"))) {
+        return QStringLiteral("Monitor (HDMI)");
+    }
+    if (!portDesc.trimmed().isEmpty()) return portDesc.trimmed();
+    const QString shortSink = shortSinkLabel(sinkDesc);
+    return shortSink.isEmpty() ? sinkDesc.trimmed() : shortSink;
+}
+
+QString AudioService::simplifyInputLabel(const QString& portName, const QString& portDesc, const QString& sourceDesc) {
+    const QString pn = portName.trimmed().toLower();
+    const QString pd = portDesc.trimmed().toLower();
+    const QString sd = sourceDesc.trimmed().toLower();
+
+    if (pn.contains(QStringLiteral("front-mic")) || pd.contains(QStringLiteral("microfone frontal")) ||
+        pd.contains(QStringLiteral("front microphone"))) {
+        return QStringLiteral("Microfone frontal");
+    }
+    if (pn.contains(QStringLiteral("rear-mic")) || pd.contains(QStringLiteral("microfone traseiro")) ||
+        pd.contains(QStringLiteral("rear microphone"))) {
+        return QStringLiteral("Microfone traseiro");
+    }
+    if (sd.contains(QStringLiteral("webcam")) || pd.contains(QStringLiteral("webcam"))) {
+        QString cam = shortSinkLabel(sourceDesc);
+        if (cam.startsWith(QStringLiteral("Logi "), Qt::CaseInsensitive)) {
+            cam = cam.mid(5).trimmed();
+        }
+        return cam.isEmpty() ? QStringLiteral("Webcam") : cam;
+    }
+    if (pn.contains(QStringLiteral("headset")) || pd.contains(QStringLiteral("headset"))) {
+        return QStringLiteral("Microfone do headset");
+    }
+    if (pd.compare(QStringLiteral("microfone"), Qt::CaseInsensitive) == 0 ||
+        pd.compare(QStringLiteral("microphone"), Qt::CaseInsensitive) == 0) {
+        const QString shortSrc = shortSinkLabel(sourceDesc);
+        return shortSrc.isEmpty() ? QStringLiteral("Microfone") : shortSrc;
+    }
+    if (!portDesc.trimmed().isEmpty()) return portDesc.trimmed();
+    const QString shortSrc = shortSinkLabel(sourceDesc);
+    return shortSrc.isEmpty() ? QStringLiteral("Microfone") : shortSrc;
 }
 
 void AudioService::orphanStreamStateCb(pa_stream* s, void* userdata) {
@@ -800,12 +849,15 @@ std::vector<OutputDeviceInfo> AudioService::listOutputDevices() {
         if (availPorts.size() >= 2) {
             for (const auto& [pn, pd] : availPorts) {
                 const QString compositeId = sinkName + QStringLiteral("::") + pn;
-                const QString label = friendlyOutputPortName(pn, pd, sinkDesc);
+                const QString label = simplifyOutputLabel(pn, pd, sinkDesc);
                 const bool isDef = isDefSink && (activePort == pn);
                 c->out->push_back(OutputDeviceInfo{ compositeId, label, isDef });
             }
         } else {
-            c->out->push_back(OutputDeviceInfo{ sinkName, sinkDesc, isDefSink });
+            const QString pn = availPorts.size() == 1 ? availPorts[0].first : activePort;
+            const QString pd = availPorts.size() == 1 ? availPorts[0].second : QString();
+            const QString label = simplifyOutputLabel(pn, pd, sinkDesc);
+            c->out->push_back(OutputDeviceInfo{ sinkName, label, isDefSink });
         }
     }, &ctx);
     waitForOperationLocked(op);
@@ -1350,7 +1402,7 @@ std::vector<MicrophoneInfo> AudioService::refreshMicrophones() {
             for (const auto& [pn, pd] : availPorts) {
                 MicrophoneInfo m;
                 m.deviceId = sourceName + QStringLiteral("::") + pn;
-                m.name = friendlyInputPortName(pn, pd, sourceDesc);
+                m.name = simplifyInputLabel(pn, pd, sourceDesc);
                 m.volume = vol;
                 m.muted = muted;
                 m.isDefault = isDefSrc && (activePort == pn);
@@ -1359,9 +1411,9 @@ std::vector<MicrophoneInfo> AudioService::refreshMicrophones() {
         } else {
             MicrophoneInfo m;
             m.deviceId = sourceName;
-            m.name = (availPorts.size() == 1)
-                ? friendlyInputPortName(availPorts[0].first, availPorts[0].second, sourceDesc)
-                : sourceDesc;
+            const QString pn = availPorts.size() == 1 ? availPorts[0].first : activePort;
+            const QString pd = availPorts.size() == 1 ? availPorts[0].second : QString();
+            m.name = simplifyInputLabel(pn, pd, sourceDesc);
             m.volume = vol;
             m.muted = muted;
             m.isDefault = isDefSrc;

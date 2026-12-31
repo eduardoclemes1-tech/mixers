@@ -268,7 +268,10 @@ const CaseInsensitiveMap<std::pair<QString, QString>>& friendlyAppAliases() {
         { QStringLiteral("dota2"), { QStringLiteral("dota2"), QStringLiteral("Dota 2") } },
         { QStringLiteral("zoom"), { QStringLiteral("zoom"), QStringLiteral("Zoom") } },
         { QStringLiteral("slack"), { QStringLiteral("slack"), QStringLiteral("Slack") } },
-        { QStringLiteral("element-desktop"), { QStringLiteral("element"), QStringLiteral("Element") } }
+        { QStringLiteral("element-desktop"), { QStringLiteral("element"), QStringLiteral("Element") } },
+        { QStringLiteral("antigravity"), { QStringLiteral("antigravity"), QStringLiteral("Antigravity") } },
+        { QStringLiteral("antigravity-app"), { QStringLiteral("antigravity"), QStringLiteral("Antigravity") } },
+        { QStringLiteral("zapzap"), { QStringLiteral("zapzap"), QStringLiteral("ZapZap") } }
     };
     return m;
 }
@@ -625,6 +628,10 @@ std::tuple<uint32_t, QString, QString> OpenAppsService::resolveHostProcess(
 
 std::pair<QString, QString> OpenAppsService::normalizeAppIdentity(const QString& rawName) {
     QString cleaned = rawName.trimmed();
+    if (cleaned.endsWith(QStringLiteral(" (deleted)"), Qt::CaseInsensitive)) {
+        cleaned.chop(10);
+        cleaned = cleaned.trimmed();
+    }
     if (cleaned.endsWith(QStringLiteral(".exe"), Qt::CaseInsensitive)) {
         cleaned.chop(4);
     }

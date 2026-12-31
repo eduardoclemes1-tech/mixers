@@ -2,6 +2,7 @@
 #include "services/AudioService.h"
 #include "services/AutoAudioSwitchService.h"
 #include "services/HotkeyService.h"
+#include "services/IconService.h"
 #include "services/InstallationService.h"
 #include "services/OpenAppsService.h"
 #include "services/SettingsService.h"
@@ -322,6 +323,63 @@ private slots:
             f.write("[colors]\naccent_primary = \"not-a-color\"\n");
         }
         QVERIFY(!ThemeService::parseNoctaliaAccentFile(fileBad, out));
+    }
+
+    void audioService_simplifyLabelsProducesCleanPortugueseNames() {
+        QCOMPARE(AudioService::simplifyOutputLabel(
+                     QStringLiteral("analog-output-lineout"),
+                     QStringLiteral("Saída de linha"),
+                     QStringLiteral("Áudio interno Estéreo analógico")),
+                 QStringLiteral("Alto-falante"));
+        QCOMPARE(AudioService::simplifyOutputLabel(
+                     QStringLiteral("analog-output-headphones"),
+                     QStringLiteral("Fones de ouvido"),
+                     QStringLiteral("Áudio interno Estéreo analógico")),
+                 QStringLiteral("Fones de ouvido"));
+        QCOMPARE(AudioService::simplifyOutputLabel(
+                     QStringLiteral("hdmi-output-0"),
+                     QStringLiteral("HDMI / DisplayPort"),
+                     QStringLiteral("TU116 High Definition Audio Controller Estéreo digital (HDMI)")),
+                 QStringLiteral("Monitor (HDMI)"));
+        QCOMPARE(AudioService::simplifyInputLabel(
+                     QStringLiteral("analog-input-front-mic"),
+                     QStringLiteral("Microfone frontal"),
+                     QStringLiteral("Áudio interno Estéreo analógico")),
+                 QStringLiteral("Microfone frontal"));
+        QCOMPARE(AudioService::simplifyInputLabel(
+                     QStringLiteral(""),
+                     QStringLiteral(""),
+                     QStringLiteral("Logi Webcam C920e Estéreo analógico")),
+                 QStringLiteral("Webcam C920e"));
+    }
+
+    void openAppsService_stripsDeletedSuffixAndMapsAntigravityAndZapZap() {
+        auto [id1, name1] = OpenAppsService::normalizeAppIdentity(QStringLiteral("antigravity-app (deleted)"));
+        QCOMPARE(id1, QStringLiteral("antigravity"));
+        QCOMPARE(name1, QStringLiteral("Antigravity"));
+
+        auto [id2, name2] = OpenAppsService::normalizeAppIdentity(QStringLiteral("zapzap"));
+        QCOMPARE(id2, QStringLiteral("zapzap"));
+        QCOMPARE(name2, QStringLiteral("ZapZap"));
+    }
+
+    void iconService_resolvesInstalledAppIcons() {
+        IconService::clearCache();
+        if (QFileInfo::exists(QStringLiteral("/usr/share/icons/hicolor/512x512/apps/antigravity.png"))) {
+            const QPixmap pm = IconService::getAppIcon(
+                QStringLiteral("antigravity"), QString(), QStringLiteral("antigravity-app"), 24);
+            QVERIFY(!pm.isNull());
+        }
+        if (QFileInfo::exists(QStringLiteral("/usr/share/icons/hicolor/256x256/apps/discord.png"))) {
+            const QPixmap pm = IconService::getAppIcon(
+                QStringLiteral("discord"), QString(), QString(), 24);
+            QVERIFY(!pm.isNull());
+        }
+        if (QFileInfo::exists(QStringLiteral("/usr/share/icons/hicolor/256x256/apps/firefox.png"))) {
+            const QPixmap pm = IconService::getAppIcon(
+                QStringLiteral("firefox"), QString(), QString(), 24);
+            QVERIFY(!pm.isNull());
+        }
     }
 };
 

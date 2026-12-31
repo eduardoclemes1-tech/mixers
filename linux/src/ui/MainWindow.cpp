@@ -12,6 +12,7 @@
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPropertyAnimation>
+#include <QResizeEvent>
 #include <QScreen>
 #include <QWindow>
 #include <algorithm>
@@ -20,16 +21,21 @@
 namespace Mixers {
 
 namespace {
-constexpr int kBaseWindowWidth = 396;
-constexpr int kMinWindowHeight = 450;
-constexpr int kMaxWindowHeight = 700;
+constexpr int kBaseWindowWidth = 448;
+constexpr int kMinWindowWidth = 400;
+constexpr int kMaxWindowWidth = 560;
+constexpr int kMinWindowHeight = 460;
+constexpr int kMaxWindowHeight = 780;
+constexpr int kSettingsTargetHeight = 680;
 } // namespace
 
 MainWindow::MainWindow(bool startMinimized, QWidget* parent)
     : QWidget(parent) {
     setObjectName(QStringLiteral("MixersMainWindow"));
     setWindowTitle(QStringLiteral("Mixers"));
-    setFixedWidth(kBaseWindowWidth);
+    setMinimumSize(kMinWindowWidth, kMinWindowHeight);
+    setMaximumSize(kMaxWindowWidth, kMaxWindowHeight);
+    resize(kBaseWindowWidth, 520);
     setAttribute(Qt::WA_TranslucentBackground);
 
     m_isWayland = QGuiApplication::platformName().contains(QStringLiteral("wayland"), Qt::CaseInsensitive);
@@ -198,6 +204,24 @@ MainWindow::MainWindow(bool startMinimized, QWidget* parent)
     // Install event filter on self for auto-hide on deactivate
     installEventFilter(this);
 
+    // Extra Wayland safeguard: hide when the application itself loses active focus
+    connect(qApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState st) {
+        if (st == Qt::ApplicationInactive && !m_pinned && m_activatedSinceShow &&
+            m_recordingHotkeyId == 0 && !m_confirmOpen && m_isVisible &&
+            !isAnyAutoAudioDropDownOpen()) {
+            const qint64 elapsed = m_lastShownUtc.isValid() ? m_lastShownUtc.msecsTo(QDateTime::currentDateTimeUtc()) : 1000;
+            if (elapsed > 350) {
+                QTimer::singleShot(120, this, [this]() {
+                    if (!m_pinned && m_activatedSinceShow && m_recordingHotkeyId == 0 && !m_confirmOpen &&
+                        m_isVisible && !isAnyAutoAudioDropDownOpen() && !QApplication::activePopupWidget() &&
+                        QGuiApplication::applicationState() != Qt::ApplicationActive && !isActiveWindow()) {
+                        hideFlyout(true);
+                    }
+                });
+            }
+        }
+    });
+
     if (startMinimized) {
         hide();
         m_isVisible = false;
@@ -261,24 +285,14 @@ QWidget* MainWindow::buildMixerView() {
     embLayout->addWidget(m_emblemIcon);
     topRow->addWidget(m_emblemBox);
 
-    m_deviceSwitchBtn = new QPushButton(m_masterBand);
-    m_deviceSwitchBtn->setObjectName(QStringLiteral("iconBtn"));
+    m_deviceSwitchBtn = new QPushButton(QStringLiteral("Alto-falante  ▾"), m_masterBand);
+    m_deviceSwitchBtn->setObjectName(QStringLiteral("devicePillBtn"));
     m_deviceSwitchBtn->setCursor(Qt::PointingHandCursor);
+    m_deviceSwitchBtn->setMinimumHeight(28);
+    m_deviceSwitchBtn->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
     m_deviceSwitchBtn->setToolTip(QStringLiteral("Clique para trocar o dispositivo de saída"));
-    auto* devBtnLayout = new QHBoxLayout(m_deviceSwitchBtn);
-    devBtnLayout->setContentsMargins(5, 2, 7, 2);
-    devBtnLayout->setSpacing(5);
-    m_deviceNameLabel = new QLabel(QStringLiteral("Alto-falantes"), m_deviceSwitchBtn);
-    m_deviceNameLabel->setStyleSheet(QStringLiteral("color: #F2F2F5; font-size: 12.5px; font-weight: 600; background: transparent;"));
-    m_deviceNameLabel->setMaximumWidth(220);
-    m_deviceChevron = new QLabel(m_deviceSwitchBtn);
-    m_deviceChevron->setStyleSheet(QStringLiteral("background: transparent;"));
-    devBtnLayout->addWidget(m_deviceNameLabel);
-    devBtnLayout->addWidget(m_deviceChevron);
     connect(m_deviceSwitchBtn, &QPushButton::clicked, this, &MainWindow::onDeviceSwitchClicked);
-    topRow->addWidget(m_deviceSwitchBtn, 0, Qt::AlignLeft);
-
-    topRow->addStretch(1);
+    topRow->addWidget(m_deviceSwitchBtn, 1, Qt::AlignLeft);
 
     m_settingsBtn = new QPushButton(m_masterBand);
     m_settingsBtn->setObjectName(QStringLiteral("iconBtn"));
@@ -326,6 +340,7 @@ QWidget* MainWindow::buildMixerView() {
     medLayout->setSpacing(2);
     m_mediaTitleLabel = new QLabel(m_mediaBar);
     m_mediaTitleLabel->setAlignment(Qt::AlignCenter);
+    m_mediaTitleLabel->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     m_mediaTitleLabel->setStyleSheet(QStringLiteral("color: #B8B8C4; font-size: 10px; background: transparent;"));
     m_mediaTitleLabel->hide();
     medLayout->addWidget(m_mediaTitleLabel);
@@ -451,7 +466,7 @@ QWidget* MainWindow::buildMixerView() {
     // ---- MicsListBand ----
     m_micsListBand = new QFrame(view);
     m_micsListBand->setObjectName(QStringLiteral("listBand"));
-    m_micsListBand->setMaximumHeight(138);
+    m_micsListBand->setMaximumHeight(168);
     auto* mlBandLayout = new QVBoxLayout(m_micsListBand);
     mlBandLayout->setContentsMargins(0, 3, 0, 6);
     auto* micsScroll = new QScrollArea(m_micsListBand);
@@ -500,6 +515,9 @@ void MainWindow::applyTheme() {
         "QPushButton#iconBtn { background: transparent; border: none; border-radius: 6px; color: #F2F2F5; }"
         "QPushButton#iconBtn:hover { background-color: rgba(255,255,255,26); }"
         "QPushButton#iconBtn:pressed { background-color: rgba(255,255,255,42); }"
+        "QPushButton#devicePillBtn { background-color: rgba(255,255,255,14); border: 1px solid rgba(255,255,255,28); border-radius: 7px; color: #F2F2F5; font-size: 12.5px; font-weight: 600; padding: 4px 10px; text-align: left; }"
+        "QPushButton#devicePillBtn:hover { background-color: rgba(255,255,255,26); border-color: %9; }"
+        "QPushButton#devicePillBtn:pressed { background-color: rgba(255,255,255,36); }"
         "QPushButton#pillBtn { background-color: rgba(255,255,255,22); border: 1px solid rgba(255,255,255,30); border-radius: 7px; color: #F2F2F5; font-size: 11px; padding: 4px 10px; }"
         "QPushButton#pillBtn:hover { background-color: rgba(255,255,255,34); border-color: rgba(255,255,255,52); }"
         "QPushButton#pillBtn:pressed { background-color: rgba(255,255,255,18); }"
@@ -532,7 +550,7 @@ void MainWindow::applyTheme() {
         "background-color: %1; border: 1px solid %2; border-radius: 5px;")
         .arg(accentSoft, accentBorder));
     m_emblemIcon->setPixmap(Icons::renderGlyph(GlyphId::MixerSliders, 11, m_theme.accentText));
-    m_deviceChevron->setPixmap(Icons::renderGlyph(GlyphId::ChevronDown, 10, QColor(154, 154, 166)));
+    updateActiveOutputDeviceUi(m_activeOutputName, m_activeOutputId);
     m_settingsBtn->setIcon(Icons::glyphIcon(GlyphId::SettingsGear, 14, QColor(200, 200, 212)));
     m_hideBtn->setIcon(Icons::glyphIcon(GlyphId::ChevronDown, 12, QColor(200, 200, 212)));
     m_mediaPrevBtn->setIcon(Icons::glyphIcon(GlyphId::PrevTrack, 12, QColor(200, 200, 212)));
@@ -579,33 +597,45 @@ void MainWindow::positionBottomRight() {
     const QRect area = screen->availableGeometry();
     constexpr int margin = 12;
 
-    const int maxW = qMax(300, area.width() - margin * 2);
-    const int w = qMin(kBaseWindowWidth, maxW);
-    const int maxH = qMin(kMaxWindowHeight, qMax(340, area.height() - margin * 2));
+    const int maxW = qMax(340, area.width() - margin * 2);
+    const int minW = qMin(kMinWindowWidth, maxW);
+    const int capW = qMin(kMaxWindowWidth, maxW);
+    const int preferredW = width() >= minW ? width() : kBaseWindowWidth;
+    const int w = std::clamp(preferredW, minW, capW);
+    const int maxH = qMin(kMaxWindowHeight, qMax(380, area.height() - margin * 2));
     const int minH = qMin(kMinWindowHeight, maxH);
     const int h = std::clamp(computeDesiredHeight(), minH, maxH);
 
-    setFixedSize(w, h);
+    setMinimumSize(minW, minH);
+    setMaximumSize(capW, maxH);
+    resize(w, h);
     move(qMax(area.left() + margin, area.right() - w - margin),
          qMax(area.top() + margin, area.bottom() - h - margin));
 
-    if (m_confirmOverlay) {
+    if (m_confirmOverlay && m_rootBorder) {
         m_confirmOverlay->setGeometry(m_rootBorder->rect());
     }
 }
 
 int MainWindow::computeDesiredHeight() const {
-    int h = m_settings.settings().showMediaControls ? 148 : 108;
-    if (m_devicesOpen) h += 110;
-    if (m_updateBanner->isVisible()) h += 38;
+    if (m_settingsOpen) {
+        return kSettingsTargetHeight;
+    }
+
+    int h = m_settings.settings().showMediaControls ? 156 : 114;
+    if (m_devicesOpen) {
+        const int devCount = m_outputDevicesLayout ? qMax(1, m_outputDevicesLayout->count()) : 2;
+        h += devCount * 34 + 18;
+    }
+    if (m_updateBanner->isVisible()) h += 40;
 
     const int appCount = qMax(1, static_cast<int>(m_sessions.size()));
-    h += qMin(appCount, 7) * 44 + 14;
+    h += qMin(appCount, 7) * 52 + 16;
 
-    h += 40;
+    h += 42;
     if (m_settings.settings().micsExpanded) {
         const int micCount = qMax(1, static_cast<int>(m_mics.size()));
-        h += qMin(micCount, 2) * 44 + 10;
+        h += qMin(micCount, 3) * 52 + 12;
     }
     return h;
 }
@@ -723,9 +753,9 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event) {
 
     if (watched == this && event->type() == QEvent::WindowDeactivate) {
         const qint64 elapsed = m_lastShownUtc.isValid() ? m_lastShownUtc.msecsTo(QDateTime::currentDateTimeUtc()) : 1000;
-        if (!m_pinned && m_activatedSinceShow && elapsed > 600 &&
+        if (!m_pinned && m_activatedSinceShow && elapsed > 350 &&
             m_recordingHotkeyId == 0 && !m_confirmOpen && m_isVisible && !isAnyAutoAudioDropDownOpen()) {
-            QTimer::singleShot(140, this, [this]() {
+            QTimer::singleShot(120, this, [this]() {
                 if (!m_pinned && m_activatedSinceShow && m_recordingHotkeyId == 0 && !m_confirmOpen && m_isVisible &&
                     !isAnyAutoAudioDropDownOpen() && !QApplication::activePopupWidget() &&
                     !isActiveWindow()) {
@@ -745,6 +775,13 @@ void MainWindow::mousePressEvent(QMouseEvent* event) {
         return;
     }
     QWidget::mousePressEvent(event);
+}
+
+void MainWindow::resizeEvent(QResizeEvent* event) {
+    QWidget::resizeEvent(event);
+    if (m_confirmOverlay && m_rootBorder) {
+        m_confirmOverlay->setGeometry(m_rootBorder->rect());
+    }
 }
 
 void MainWindow::closeEvent(QCloseEvent* event) {
