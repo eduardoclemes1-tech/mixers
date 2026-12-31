@@ -1,0 +1,49 @@
+name: Build & Release Mixers Linux (C++20 / Qt 6 / PipeWire)
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ "v*" ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout do código
+        uses: actions/checkout@v4
+
+      - name: Instalar dependências (Qt 6, libpulse, X11)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++ make pkg-config qt6-base-dev libpulse-dev libx11-dev
+
+      - name: Compilar Mixers nativo (Linux x86_64)
+        run: make -C linux -j$(nproc)
+
+      - name: Rodar testes automatizados (QtTest)
+        run: make -C linux test
+
+      - name: Empacotar Mixers-Linux-x86_64.tar.gz
+        run: |
+          mkdir -p dist/mixers-linux-x86_64
+          cp linux/build/mixers linux/README.md LICENSE dist/mixers-linux-x86_64/
+          tar -czf dist/Mixers-Linux-x86_64.tar.gz -C dist mixers-linux-x86_64
+
+      - name: Publicar artefato Mixers-Linux-Release
+        uses: actions/upload-artifact@v4
+        with:
+          name: Mixers-Linux-Release
+          path: dist/Mixers-Linux-x86_64.tar.gz
+
+      - name: Publicar GitHub Release (para tags v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: dist/Mixers-Linux-x86_64.tar.gz

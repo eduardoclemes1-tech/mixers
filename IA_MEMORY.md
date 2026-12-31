@@ -25,6 +25,9 @@
   - `AudioService.cs`, `AutoAudioSwitchService.cs`, `OpenAppsService.cs`, `MediaInfoService.cs`, `IconService.cs`, `HotkeyService.cs`, `SettingsService.cs`, `TrayService.cs`, `WindowsThemeService.cs`, `UpdateService.cs`, `ZefirBridgeService.cs`, `InstallationService.cs`.
 - `installer/MixersSetup.iss` — Instalador oficial per-user em Português (`Mixers-Setup.exe`).
 - `Mixers.Tests/` — Suite de testes automatizados xUnit rodando no GitHub Actions antes do build.
+- `linux/` — Port nativo para Linux (`C++20` + `Qt 6` + `libpulse`/PipeWire + D-Bus/MPRIS2 + Wayland/X11), com:
+  - `src/services/` (espelha os serviços do Windows, incluindo sync de cor via XDG Portal / Noctalia `noctalia.toml` / KDE, multi-porta ALSA, fix Realtek `Auto-Mute Mode`, roteamento por app via `pa_context_move_sink_input_by_name`, detecção Steam/Proton e Discord listening-only).
+  - `tests/CoreServicesTests.cpp` — Suite `QtTest` (20 testes) executada em `.github/workflows/build-linux.yml`.
 
 ## 3. Regras de Ouro (NUNCA regredir!)
 1. **100% independente do Zefir:** a ponte `ZefirBridgeService` é totalmente opcional e consome 0% CPU quando o Zefir não está rodando.

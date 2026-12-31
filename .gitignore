@@ -19,3 +19,7 @@ PublishProfiles/
 Thumbs.db
 Desktop.ini
 .DS_Store
+
+# Linux build artifacts
+linux/build/
+*.moc

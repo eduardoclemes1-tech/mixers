@@ -1,15 +1,17 @@
-# 🎚️ Mixers — Gerenciador de Volume por Aplicativo para Windows
+# 🎚️ Mixers — Gerenciador de Volume por Aplicativo para Windows e Linux
 
 <div align="center">
 
 [![Release](https://img.shields.io/github/v/release/eduardoclemes1-tech/mixers?color=0078D4&label=Release)](https://github.com/eduardoclemes1-tech/mixers/releases/latest)
-[![Build](https://github.com/eduardoclemes1-tech/mixers/actions/workflows/build-windows.yml/badge.svg)](https://github.com/eduardoclemes1-tech/mixers/actions/workflows/build-windows.yml)
+[![Build Windows](https://github.com/eduardoclemes1-tech/mixers/actions/workflows/build-windows.yml/badge.svg)](https://github.com/eduardoclemes1-tech/mixers/actions/workflows/build-windows.yml)
+[![Build Linux](https://github.com/eduardoclemes1-tech/mixers/actions/workflows/build-linux.yml/badge.svg)](https://github.com/eduardoclemes1-tech/mixers/actions/workflows/build-linux.yml)
 [![Downloads](https://img.shields.io/github/downloads/eduardoclemes1-tech/mixers/total?color=34D399&label=Downloads)](https://github.com/eduardoclemes1-tech/mixers/releases)
 [![.NET 8](https://img.shields.io/badge/.NET-8.0-512BD4?logo=dotnet&logoColor=white)](https://dotnet.microsoft.com/download/dotnet/8.0)
+[![Qt 6](https://img.shields.io/badge/Linux-C%2B%2B20%20%7C%20Qt%206%20%7C%20PipeWire-41CD52?logo=qt&logoColor=white)](linux/README.md)
 [![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?logo=windows&logoColor=white)](https://github.com/eduardoclemes1-tech/mixers/releases/latest)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-**Um mixer de volume por aplicativo 100% nativo para Windows 10 e Windows 11, feito em C# + WPF (.NET 8) com aceleração por GPU (DirectX), vidro fosco Acrylic real, integração WASAPI (NAudio) e atualização automática pelo GitHub Releases.**
+**Um mixer de volume por aplicativo 100% nativo para Windows 10/11 (C# + WPF .NET 8 + WASAPI) e Linux (C++20 + Qt 6 + PipeWire/PulseAudio), com troca automática de áudio para jogos e calls, visual Fluent Grafite sincronizado com o sistema e atualização pelo GitHub Releases.**
 
 </div>
 
@@ -23,6 +25,34 @@ Escolha a opção que preferir (os links sempre apontam para a versão mais rece
 - ⚡ **[Baixar Mixers.exe (Portátil — 1 clique, sem instalar)](https://github.com/eduardoclemes1-tech/mixers/releases/latest/download/Mixers.exe)**
 - 📦 **[Baixar Mixers-Windows.zip](https://github.com/eduardoclemes1-tech/mixers/releases/latest/download/Mixers-Windows.zip)**
 - 📋 **[Ver todas as versões e notas (Releases)](https://github.com/eduardoclemes1-tech/mixers/releases)**
+
+---
+
+## 🐧 Versão Nativa para Linux (`linux/`)
+
+Port nativo em **C++20 + Qt 6 + `libpulse` (PipeWire/PulseAudio) + D-Bus/MPRIS2** com paridade visual e funcional com a versão Windows:
+
+- **PipeWire & PulseAudio nativos:** sliders com medidor de pico ao vivo, controle de microfones, botão **`Testar`** e **roteamento de saída por aplicativo** direto no menu de contexto (botão direito no app → **Saída de áudio**).
+- **Portas multi-endpoint ALSA & fix Realtek:** alterna entre fone frontal (`analog-output-headphones`) e alto-falantes traseiros (`analog-output-lineout`) na mesma placa, desativando automaticamente o `Auto-Mute Mode` do hardware para manter os alto-falantes ativos mesmo com o fone plugado.
+- **Troca Automática Inteligente:** detecta chamadas de voz (Discord / Vesktop / TeamSpeak — inclusive modo apenas ouvindo via `WEBRTC VoiceEngine`) e jogos nativos Linux ou Steam/Proton, alternando Fone ↔ Caixa e voltando ao encerrar.
+- **Integração Wayland & X11:** bandeja `StatusNotifierItem` (`org.kde.StatusNotifierWatcher`), notificações nativas `org.freedesktop.Notifications`, controles de mídia **MPRIS2** e sincronização ao vivo da cor de destaque via **XDG Desktop Portal**, **Noctalia/Umbriel** (`~/.config/umbriel/noctalia.toml`) ou **KDE**.
+
+### Compilar e instalar no Linux
+
+```bash
+# Ubuntu / Debian
+sudo apt install g++ make pkg-config qt6-base-dev libpulse-dev libx11-dev
+
+# Arch / CachyOS
+sudo pacman -S gcc make pkgconf qt6-base libpulse libx11
+
+# Compilar, testar e instalar em ~/.local/bin/mixers
+make -C linux -j$(nproc)
+make -C linux test
+make -C linux install
+```
+
+Mais detalhes em [`linux/README.md`](linux/README.md).
 
 ---
 

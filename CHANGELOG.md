@@ -3,6 +3,16 @@
 Todas as mudanças relevantes deste projeto são documentadas neste arquivo.
 O formato segue o padrão [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o versionamento segue [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [Unreleased]
+
+### Adicionado
+- **Versão nativa para Linux (`linux/`):** port completo em **C++20 + Qt 6 + `libpulse` (PipeWire/PulseAudio) + D-Bus/MPRIS2 + Wayland/X11**, mantendo paridade funcional com o Mixers Windows.
+- **CI Linux (`.github/workflows/build-linux.yml`):** compilação automática, execução da suíte de testes unitários (`QtTest` — 20 testes) e empacotamento `Mixers-Linux-x86_64.tar.gz` em `ubuntu-latest`.
+- **Roteamento de saída por aplicativo (Linux):** submenu **Saída de áudio** no menu de contexto do app para mover streams individuais entre dispositivos via `pa_context_move_sink_input_by_name`.
+- **Sincronização de cor com Noctalia / Umbriel (Linux):** `ThemeService` lê e observa `~/.config/umbriel/noctalia.toml` (`accent_primary`) ao vivo além de XDG Desktop Portal e KDE.
+- **Suporte multi-porta ALSA & fix Realtek Auto-Mute (Linux):** alternância direta `analog-output-headphones` ↔ `analog-output-lineout`, detecção de calls (captura e `WEBRTC VoiceEngine` listening-only) e jogos Steam/Proton.
+- **Detecção portável do `moc` no `Makefile`:** funciona automaticamente em Arch/CachyOS, Ubuntu/Debian e Fedora.
+
 ## [3.2.1] - 2026-12-19
 
 ### Corrigido
